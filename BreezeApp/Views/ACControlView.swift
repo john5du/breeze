@@ -167,10 +167,6 @@ struct ACControlView: View {
                 }
                 .disabled(viewModel.displayedTemperature >= ACState.temperatureMax)
             }
-
-            Text("0.5°C 步进 · 范围 16.0°C – 32.0°C（400ms 防抖）")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 20)
