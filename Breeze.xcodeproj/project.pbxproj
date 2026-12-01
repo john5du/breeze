@@ -1,0 +1,412 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		033BD8E83D67EBE5A2ED3EAB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9EECFC2D73E15E7B12533C77 /* Assets.xcassets */; };
+		172D31E95AEE748C99F39F7D /* ACSessionCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74888110C2A0A9657A5CA4F1 /* ACSessionCenter.swift */; };
+		1943B8EE996141D8EDEC00A0 /* DebugSessionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA86D239A11E55038001D7CB /* DebugSessionViewModel.swift */; };
+		36FA211FA10E916B535CA7BF /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F649A85BCA6FD0DDD273F32A /* ContentView.swift */; };
+		446C445F24A1B0402CFFFD95 /* ACDisplayLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B9AFD9C71B65A0914A75113 /* ACDisplayLabels.swift */; };
+		5274641E36A7450F6EF17735 /* ACDeviceConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5FD636E7CF96B2C4FF93CFF /* ACDeviceConfig.swift */; };
+		58438660803F445D4D0137B6 /* ACControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43F777A3C60EC8C5F00AC2FA /* ACControlView.swift */; };
+		5DF367F1AB02D73ED8C87B26 /* BreezeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61585295F2ACBAD0CD5A3414 /* BreezeApp.swift */; };
+		96666DDD8A8406FF610A3930 /* DeviceFormSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77A91E7F235A0C9E9FC60C1 /* DeviceFormSheet.swift */; };
+		A87B08D303D41904E7E283C4 /* ACControlViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C08F2590528029ADFC7D60 /* ACControlViewModel.swift */; };
+		BB1D1A5DFBEEB6DF4A8F3D9A /* DebugSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91B6BA47431F7A2F4166F8E /* DebugSheetView.swift */; };
+		C92349A5179E7575850497B0 /* BreezeCore in Frameworks */ = {isa = PBXBuildFile; productRef = 8559900053D75424A4383A6C /* BreezeCore */; };
+		F972B3B7140E6A0901B0239C /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D2C5A1346410B7F09411B40 /* DeviceStore.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		2F86308AC3F1E1FFAF98A68A /* BreezeCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BreezeCore; path = Packages/BreezeCore; sourceTree = SOURCE_ROOT; };
+		3B9AFD9C71B65A0914A75113 /* ACDisplayLabels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACDisplayLabels.swift; sourceTree = "<group>"; };
+		43F777A3C60EC8C5F00AC2FA /* ACControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACControlView.swift; sourceTree = "<group>"; };
+		45C08F2590528029ADFC7D60 /* ACControlViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACControlViewModel.swift; sourceTree = "<group>"; };
+		4D2C5A1346410B7F09411B40 /* DeviceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
+		61585295F2ACBAD0CD5A3414 /* BreezeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreezeApp.swift; sourceTree = "<group>"; };
+		74888110C2A0A9657A5CA4F1 /* ACSessionCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACSessionCenter.swift; sourceTree = "<group>"; };
+		9EECFC2D73E15E7B12533C77 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B65E2B15925513AB4A0D8BE9 /* Breeze.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Breeze.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C77A91E7F235A0C9E9FC60C1 /* DeviceFormSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFormSheet.swift; sourceTree = "<group>"; };
+		D5FD636E7CF96B2C4FF93CFF /* ACDeviceConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACDeviceConfig.swift; sourceTree = "<group>"; };
+		D91B6BA47431F7A2F4166F8E /* DebugSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugSheetView.swift; sourceTree = "<group>"; };
+		EA86D239A11E55038001D7CB /* DebugSessionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugSessionViewModel.swift; sourceTree = "<group>"; };
+		F649A85BCA6FD0DDD273F32A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		EA0541E4C4CE2C79E2390A40 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C92349A5179E7575850497B0 /* BreezeCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0426B5588645A21E2ECEC414 /* BreezeApp */ = {
+			isa = PBXGroup;
+			children = (
+				9EECFC2D73E15E7B12533C77 /* Assets.xcassets */,
+				61585295F2ACBAD0CD5A3414 /* BreezeApp.swift */,
+				876F9269E336E112F20A5CB0 /* Models */,
+				F200C8E87308AF6654D2A2C2 /* ViewModels */,
+				0F883CB41041F0B47D8795DF /* Views */,
+			);
+			path = BreezeApp;
+			sourceTree = "<group>";
+		};
+		079ACA9AAD1B181D9AE4E016 = {
+			isa = PBXGroup;
+			children = (
+				0426B5588645A21E2ECEC414 /* BreezeApp */,
+				489B107FEE01E89167D32370 /* Packages */,
+				B23F604148CC8BB80063D424 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		0F883CB41041F0B47D8795DF /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				43F777A3C60EC8C5F00AC2FA /* ACControlView.swift */,
+				F649A85BCA6FD0DDD273F32A /* ContentView.swift */,
+				D91B6BA47431F7A2F4166F8E /* DebugSheetView.swift */,
+				C77A91E7F235A0C9E9FC60C1 /* DeviceFormSheet.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		489B107FEE01E89167D32370 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				2F86308AC3F1E1FFAF98A68A /* BreezeCore */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		876F9269E336E112F20A5CB0 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				D5FD636E7CF96B2C4FF93CFF /* ACDeviceConfig.swift */,
+				3B9AFD9C71B65A0914A75113 /* ACDisplayLabels.swift */,
+				74888110C2A0A9657A5CA4F1 /* ACSessionCenter.swift */,
+				4D2C5A1346410B7F09411B40 /* DeviceStore.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		B23F604148CC8BB80063D424 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B65E2B15925513AB4A0D8BE9 /* Breeze.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		F200C8E87308AF6654D2A2C2 /* ViewModels */ = {
+			isa = PBXGroup;
+			children = (
+				45C08F2590528029ADFC7D60 /* ACControlViewModel.swift */,
+				EA86D239A11E55038001D7CB /* DebugSessionViewModel.swift */,
+			);
+			path = ViewModels;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		79D6D57DF52A17576411BC23 /* Breeze */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CE38E4C1CB9962DB268A984C /* Build configuration list for PBXNativeTarget "Breeze" */;
+			buildPhases = (
+				8A2306877157C6633CF58223 /* Sources */,
+				B4B1FB3D3FB8561C006B8F92 /* Resources */,
+				EA0541E4C4CE2C79E2390A40 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Breeze;
+			packageProductDependencies = (
+				8559900053D75424A4383A6C /* BreezeCore */,
+			);
+			productName = Breeze;
+			productReference = B65E2B15925513AB4A0D8BE9 /* Breeze.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1A2AF00CC384FA4D8B68739 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 38A26436A369867E799E1F86 /* Build configuration list for PBXProject "Breeze" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 079ACA9AAD1B181D9AE4E016;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D8CA7ABFAFE95770985301DD /* XCLocalSwiftPackageReference "Packages/BreezeCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B23F604148CC8BB80063D424 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				79D6D57DF52A17576411BC23 /* Breeze */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B4B1FB3D3FB8561C006B8F92 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				033BD8E83D67EBE5A2ED3EAB /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		8A2306877157C6633CF58223 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				58438660803F445D4D0137B6 /* ACControlView.swift in Sources */,
+				A87B08D303D41904E7E283C4 /* ACControlViewModel.swift in Sources */,
+				5274641E36A7450F6EF17735 /* ACDeviceConfig.swift in Sources */,
+				446C445F24A1B0402CFFFD95 /* ACDisplayLabels.swift in Sources */,
+				172D31E95AEE748C99F39F7D /* ACSessionCenter.swift in Sources */,
+				5DF367F1AB02D73ED8C87B26 /* BreezeApp.swift in Sources */,
+				36FA211FA10E916B535CA7BF /* ContentView.swift in Sources */,
+				1943B8EE996141D8EDEC00A0 /* DebugSessionViewModel.swift in Sources */,
+				BB1D1A5DFBEEB6DF4A8F3D9A /* DebugSheetView.swift in Sources */,
+				96666DDD8A8406FF610A3930 /* DeviceFormSheet.swift in Sources */,
+				F972B3B7140E6A0901B0239C /* DeviceStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		65A83A81AAB372C31DFD7EF0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = BreezeApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.breeze.app;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B15D0AA6DA58B15394C30B68 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		EF3D8CBC44069181C108BCDD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = BreezeApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.breeze.app;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F1BCA319D46E5C7EF3672D86 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		38A26436A369867E799E1F86 /* Build configuration list for PBXProject "Breeze" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B15D0AA6DA58B15394C30B68 /* Debug */,
+				F1BCA319D46E5C7EF3672D86 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CE38E4C1CB9962DB268A984C /* Build configuration list for PBXNativeTarget "Breeze" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EF3D8CBC44069181C108BCDD /* Debug */,
+				65A83A81AAB372C31DFD7EF0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		D8CA7ABFAFE95770985301DD /* XCLocalSwiftPackageReference "Packages/BreezeCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/BreezeCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		8559900053D75424A4383A6C /* BreezeCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BreezeCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A1A2AF00CC384FA4D8B68739 /* Project object */;
+}
