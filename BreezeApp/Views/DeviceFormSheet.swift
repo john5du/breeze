@@ -60,7 +60,7 @@ struct DeviceFormSheet: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if !macString.isEmpty && !isMACValid {
-                        Text("MAC 地址格式无效：需要 12 位十六进制字符（可带冒号或连字符）。")
+                        Text("MAC 地址格式无效：需要 12 位十六进制字符（可不带冒号，或用冒号/连字符分隔）。")
                             .font(.footnote)
                             .foregroundStyle(.red)
                     }
