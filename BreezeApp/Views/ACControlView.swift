@@ -5,17 +5,20 @@ struct ACControlView: View {
     private let config: ACDeviceConfig
     private let onEdit: () -> Void
     private let onOpenDebug: () -> Void
+    private let onVisibilityChange: (Bool) -> Void
 
     @State private var viewModel: ACControlViewModel
 
     init(
         config: ACDeviceConfig,
         onEdit: @escaping () -> Void,
-        onOpenDebug: @escaping () -> Void
+        onOpenDebug: @escaping () -> Void,
+        onVisibilityChange: @escaping (Bool) -> Void = { _ in }
     ) {
         self.config = config
         self.onEdit = onEdit
         self.onOpenDebug = onOpenDebug
+        self.onVisibilityChange = onVisibilityChange
         _viewModel = State(initialValue: ACControlViewModel(config: config))
     }
 
@@ -60,6 +63,7 @@ struct ACControlView: View {
             }
         }
         .task {
+            onVisibilityChange(true)
             viewModel.startPolling()
         }
         .onChange(of: config) { _, newConfig in
@@ -68,6 +72,7 @@ struct ACControlView: View {
             viewModel.startPolling()
         }
         .onDisappear {
+            onVisibilityChange(false)
             viewModel.stopPolling()
         }
     }

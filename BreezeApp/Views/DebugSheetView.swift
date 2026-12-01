@@ -71,7 +71,7 @@ struct DebugSheetView: View {
                     Button("重置会话", role: .destructive) {
                         viewModel.resetSession()
                     }
-                    .disabled(viewModel.isBusy)
+                    .disabled(!viewModel.canRun)
                 }
 
                 if viewModel.lastState != nil || viewModel.ambientTemperature != nil {

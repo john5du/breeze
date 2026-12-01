@@ -95,16 +95,15 @@ final class DebugSessionViewModel {
     }
 
     func resetSession() {
-        let target = session
-        isAuthenticated = false
-        lastState = nil
-        ambientTemperature = nil
-        stateBlockHex = ""
-        controlPlaintextHex = ""
-        appendLog(step: "重置会话", message: "已清除本地会话缓存，下次操作将重新认证", isError: false)
-        guard let target else { return }
-        // 控制页可能还持有同一个 actor。只丢掉认证，不换实例。
-        Task { await target.invalidateAuthentication() }
+        runStep(name: "重置会话", sendsRequest: false) { session in
+            await session.invalidateAuthentication()
+            self.isAuthenticated = false
+            self.lastState = nil
+            self.ambientTemperature = nil
+            self.stateBlockHex = ""
+            self.controlPlaintextHex = ""
+            self.appendLog(step: "重置会话", message: "已清除本地认证，下次操作将重新认证", isError: false)
+        }
     }
 
     func clearLogs() {
@@ -113,6 +112,7 @@ final class DebugSessionViewModel {
 
     private func runStep(
         name: String,
+        sendsRequest: Bool = true,
         operation: @escaping (BroadlinkACSession) async throws -> Void
     ) {
         guard !isBusy else { return }
@@ -126,7 +126,9 @@ final class DebugSessionViewModel {
         }
 
         isBusy = true
-        appendLog(step: name, message: "发送请求至 \(host.trimmingCharacters(in: .whitespacesAndNewlines)):\(portText)", isError: false)
+        if sendsRequest {
+            appendLog(step: name, message: "发送请求至 \(host.trimmingCharacters(in: .whitespacesAndNewlines)):\(portText)", isError: false)
+        }
 
         Task { [weak self] in
             guard let self else { return }

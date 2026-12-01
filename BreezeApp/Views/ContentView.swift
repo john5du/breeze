@@ -1,12 +1,17 @@
+import BreezeCore
 import SwiftUI
 
 struct ContentView: View {
     let store: DeviceStore
 
+    @State private var listViewModel = DeviceListViewModel()
     @State private var showingAddSheet = false
     @State private var editingDevice: ACDeviceConfig?
     @State private var showingDebugSheet = false
     @State private var debugPrefill: ACDeviceConfig?
+    /// 列表还在屏上时才轮询。控制页和调试 sheet 会把它停掉，避免和写入抢同一条会话。
+    @State private var listOnScreen = false
+    @State private var controlOnScreen = false
 
     var body: some View {
         NavigationStack {
@@ -83,17 +88,14 @@ struct ContentView: View {
                             onOpenDebug: {
                                 debugPrefill = device
                                 showingDebugSheet = true
+                            },
+                            onVisibilityChange: { isVisible in
+                                controlOnScreen = isVisible
+                                syncListPolling()
                             }
                         )
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(device.name)
-                                .font(.headline)
-                            Text("\(device.host):\(device.port) · \(device.macString)")
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 2)
+                        deviceRow(for: device)
                     }
                     .contextMenu {
                         Button {
@@ -131,6 +133,98 @@ struct ContentView: View {
                     }
                 }
             }
+        }
+        .refreshable {
+            await listViewModel.refreshAll(devices: store.devices)
+        }
+        .onAppear {
+            listOnScreen = true
+            syncListPolling()
+        }
+        .onDisappear {
+            listOnScreen = false
+            syncListPolling()
+        }
+        .onChange(of: showingDebugSheet) { _, _ in
+            syncListPolling()
+        }
+        .onChange(of: store.devices) { _, newDevices in
+            listViewModel.updateDevices(newDevices)
+        }
+    }
+
+    /// 控制页或调试页打开时停掉列表轮询。写入和 `0x65` 不能和列表查询叠在同一条会话上。
+    private func syncListPolling() {
+        if listOnScreen && !controlOnScreen && !showingDebugSheet {
+            listViewModel.start(devices: store.devices)
+        } else {
+            listViewModel.stop()
+        }
+    }
+
+    @ViewBuilder
+    private func deviceRow(for device: ACDeviceConfig) -> some View {
+        let status = listViewModel.status(for: device.id)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(device.name)
+                    .font(.headline)
+
+                deviceStatusSubtitle(status)
+            }
+
+            Spacer(minLength: 8)
+
+            if status?.hasError != true, let state = status?.state, state.power {
+                Text(String(format: "%.1f°C", state.temperature))
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+            } else if status?.hasError != true, status?.isLoading == true, status?.state == nil {
+                ProgressView()
+                    .controlSize(.small)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func deviceStatusSubtitle(_ status: DeviceRowStatus?) -> some View {
+        if status?.isLoading == true && status?.state == nil {
+            Text("正在同步...")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if status?.hasError == true {
+            Text("离线")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if let state = status?.state {
+            HStack(spacing: 6) {
+                Text(state.power ? "运行中" : "已关机")
+                    .foregroundStyle(state.power ? .green : .secondary)
+
+                if state.power {
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    Text(ACMode(rawValue: state.mode)?.displayName ?? "未知")
+                        .foregroundStyle(.secondary)
+                }
+
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                if let ambient = status?.ambientTemperature {
+                    Text("室温 \(ambient)°C")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                } else {
+                    Text("室温 --°C")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.caption)
+        } else {
+            Text("未同步")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

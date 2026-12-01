@@ -1,3 +1,4 @@
+import Foundation
 import os
 import XCTest
 @testable import BreezeCore
@@ -258,6 +259,110 @@ final class BroadlinkACSessionTests: XCTestCase {
         XCTAssertEqual(idBytes(transport.sent[3]), deviceID)
     }
 
+    func testInvalidateAuthenticationWaitsForInFlightAuthentication() async throws {
+        let transport = HoldingTransport(holdEntry: 1) { packet in
+            if commandByte(packet) == Broadlink.commandAuth {
+                return try self.authResponse()
+            }
+            return try self.statusResponse(sampleState())
+        }
+        let session = try BroadlinkACSession(
+            name: "room",
+            host: "10.0.0.8",
+            mac: requireHex("b4430da741af"),
+            transport: transport,
+            packetCount: 0
+        )
+
+        let authentication = Task { try await session.authenticate() }
+        await transport.waitUntilHolding()
+
+        let (resetStarted, signal) = AsyncStream<Void>.makeStream()
+        func reset(_ session: isolated BroadlinkACSession) async {
+            signal.yield(())
+            await session.invalidateAuthentication()
+        }
+        let resetTask = Task { await reset(session) }
+        var starts = resetStarted.makeAsyncIterator()
+        _ = await starts.next()
+        signal.finish()
+
+        transport.releaseHold()
+        try await authentication.value
+        await resetTask.value
+
+        let authed = await session.isAuthenticated
+        XCTAssertFalse(authed)
+        _ = try await session.refreshState()
+        XCTAssertEqual(transport.sent.map(commandByte), [0x65, 0x65, 0x6A])
+    }
+
+    func testConcurrentRefreshDoesNotOverlapPackets() async throws {
+        let transport = HoldingTransport(holdEntry: 1) { packet in
+            if commandByte(packet) == Broadlink.commandAuth {
+                return try self.authResponse()
+            }
+            return try self.statusResponse(sampleState())
+        }
+        let session = try BroadlinkACSession(
+            name: "room",
+            host: "10.0.0.8",
+            mac: requireHex("b4430da741af"),
+            transport: transport,
+            packetCount: 0
+        )
+
+        let first = Task { try await session.refreshState() }
+        await transport.waitUntilHolding()
+        XCTAssertEqual(transport.enteredCount, 1)
+
+        let second = Task { try await session.refreshState() }
+        // 给第二路足够时间冲进 send。门闩有效时它会停在操作权上，entered 保持 1。
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(transport.enteredCount, 1, "第二路查询必须等第一路整轮结束，不能插进 send")
+        XCTAssertEqual(transport.maxInFlightCount, 1)
+
+        transport.releaseHold()
+        let firstState = try await first.value
+        let secondState = try await second.value
+        XCTAssertEqual(firstState.temperature, 24)
+        XCTAssertEqual(secondState.temperature, 24)
+        XCTAssertEqual(transport.maxInFlightCount, 1)
+        XCTAssertEqual(transport.sent.map(commandByte), [0x65, 0x6A, 0x6A])
+    }
+
+    func testCancelledReadDoesNotReauthenticate() async throws {
+        let transport = HoldingTransport(holdEntry: 2) { packet in
+            if commandByte(packet) == Broadlink.commandAuth {
+                return try self.authResponse()
+            }
+            return try self.statusResponse(sampleState())
+        }
+        let session = try BroadlinkACSession(
+            name: "room",
+            host: "10.0.0.8",
+            mac: requireHex("b4430da741af"),
+            transport: transport,
+            packetCount: 0
+        )
+
+        let read = Task { try await session.refreshState() }
+        await transport.waitUntilHolding()
+        read.cancel()
+
+        do {
+            _ = try await read.value
+            XCTFail("expected cancellation")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
+
+        let authed = await session.isAuthenticated
+        XCTAssertTrue(authed, "取消不能把已完成的认证清掉再发 0x65")
+        XCTAssertEqual(transport.sent.map(commandByte), [0x65, 0x6A])
+    }
+
     func testRejectsShortMAC() {
         XCTAssertThrowsError(
             try BroadlinkACSession(
@@ -282,5 +387,99 @@ private final class CallScript: @unchecked Sendable {
     func respond<T>(_ packet: Data, _ body: () throws -> T) rethrows -> T {
         value.withLock { $0 += 1 }
         return try body()
+    }
+}
+
+/// 把指定的第 N 次 `send` 停住，用来观察后面的调用有没有插进来。取消会把这一次以 `CancellationError` 结束。
+private final class HoldingTransport: UDPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private let holdEntry: Int
+    private let responder: @Sendable (Data) throws -> Data
+    private var entered = 0
+    private var inFlight = 0
+    private var maxInFlight = 0
+    private var sentPackets: [Data] = []
+    private var isHolding = false
+    private var parked: CheckedContinuation<Data, Error>?
+    private var parkedDatagram: Data?
+
+    init(holdEntry: Int, responder: @escaping @Sendable (Data) throws -> Data) {
+        self.holdEntry = holdEntry
+        self.responder = responder
+    }
+
+    var enteredCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return entered
+    }
+
+    var maxInFlightCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return maxInFlight
+    }
+
+    var sent: [Data] {
+        lock.lock()
+        defer { lock.unlock() }
+        return sentPackets
+    }
+
+    func send(_ datagram: Data, timeout: Duration) async throws -> Data {
+        let shouldHold = lock.withLock { () -> Bool in
+            sentPackets.append(datagram)
+            entered += 1
+            inFlight += 1
+            maxInFlight = max(maxInFlight, inFlight)
+            return entered == holdEntry
+        }
+        defer {
+            lock.withLock { inFlight -= 1 }
+        }
+        if shouldHold {
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    self.lock.lock()
+                    self.parked = continuation
+                    self.parkedDatagram = datagram
+                    self.isHolding = true
+                    self.lock.unlock()
+                }
+            } onCancel: {
+                self.resumeParked(with: .failure(CancellationError()))
+            }
+        }
+        return try responder(datagram)
+    }
+
+    func waitUntilHolding() async {
+        for _ in 0..<1_000 {
+            let holding = lock.withLock { isHolding }
+            if holding { return }
+            await Task.yield()
+        }
+        XCTFail("transport did not park")
+    }
+
+    func releaseHold() {
+        lock.lock()
+        let datagram = parkedDatagram
+        lock.unlock()
+        guard let datagram else { return }
+        do {
+            resumeParked(with: .success(try responder(datagram)))
+        } catch {
+            resumeParked(with: .failure(error))
+        }
+    }
+
+    private func resumeParked(with result: Result<Data, Error>) {
+        lock.lock()
+        let continuation = parked
+        parked = nil
+        parkedDatagram = nil
+        lock.unlock()
+        continuation?.resume(with: result)
     }
 }

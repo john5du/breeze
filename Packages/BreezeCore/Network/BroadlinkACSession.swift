@@ -1,6 +1,8 @@
 import Foundation
 
 /// 一台空调一个 actor。认证、查询、控制都在这里串行。
+/// actor 在 `await` 时会重入，所以下面用操作门闩把一整轮网络调用包住，
+/// 避免两帧同时在飞，也避免后一次 `0x65` 把正在用的 key 清掉。
 public actor BroadlinkACSession {
     /// 首次发送之外再试的次数。附录 B 要求超时重试 2–3 次。
     public static let timeoutRetries = 3
@@ -21,6 +23,9 @@ public actor BroadlinkACSession {
     private var deviceID: Data
     private var key: Data
     private let iv: Data
+    /// 为真时已有一轮认证、查询或控制占着传输。等待者在它结束后按顺序继续。
+    private var operationInFlight = false
+    private var operationWaiters: [CheckedContinuation<Void, Never>] = []
 
     public init(
         name: String,
@@ -58,41 +63,35 @@ public actor BroadlinkACSession {
     }
 
     public func authenticate() async throws {
-        isAuthenticated = false
-        try await performAuth()
+        try await exclusively {
+            self.isAuthenticated = false
+            try await self.performAuth()
+        }
     }
 
-    /// 丢掉会话 key 与 device ID。下次查询或控制会重新发 `0x65`。
+    /// 等当前操作完成后丢掉会话 key 与 device ID。下次查询或控制会重新发 `0x65`。
     /// 同一台设备必须继续用这个 actor，不能为了重置再新建一个。
-    public func invalidateAuthentication() {
+    public func invalidateAuthentication() async {
+        await beginOperation()
+        defer { endOperation() }
         isAuthenticated = false
         key = Broadlink.initKey
         deviceID = Data(repeating: 0, count: 4)
     }
 
     public func refreshState() async throws -> ACState {
-        if !isAuthenticated {
-            try await performAuth()
-        }
-        do {
-            return try await readState()
-        } catch {
-            isAuthenticated = false
-            try await performAuth()
-            return try await readState()
+        try await exclusively {
+            try await self.readWithAuth {
+                try await self.readState()
+            }
         }
     }
 
     public func refreshAmbient() async throws -> UInt8? {
-        if !isAuthenticated {
-            try await performAuth()
-        }
-        do {
-            return try await readAmbient()
-        } catch {
-            isAuthenticated = false
-            try await performAuth()
-            return try await readAmbient()
+        try await exclusively {
+            try await self.readWithAuth {
+                try await self.readAmbient()
+            }
         }
     }
 
@@ -184,15 +183,52 @@ public actor BroadlinkACSession {
     }
 
     private func update(_ mutate: (inout ACState) -> Void) async throws -> ACState {
+        try await exclusively {
+            try await self.readWithAuth {
+                try await self.apply(mutate)
+            }
+        }
+    }
+
+    /// 先认证再读。取消不算会话失败，不能因此再发一次 `0x65`。
+    private func readWithAuth<T>(_ read: () async throws -> T) async throws -> T {
         if !isAuthenticated {
             try await performAuth()
         }
         do {
-            return try await apply(mutate)
+            return try await read()
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             isAuthenticated = false
             try await performAuth()
-            return try await apply(mutate)
+            return try await read()
+        }
+    }
+
+    /// 拿到操作权后才碰 key、计数和传输。等待期间被取消的任务醒来后立刻放弃，不发报文。
+    private func exclusively<T>(_ operation: () async throws -> T) async throws -> T {
+        await beginOperation()
+        defer { endOperation() }
+        try Task.checkCancellation()
+        return try await operation()
+    }
+
+    private func beginOperation() async {
+        if !operationInFlight {
+            operationInFlight = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            operationWaiters.append(continuation)
+        }
+    }
+
+    private func endOperation() {
+        if operationWaiters.isEmpty {
+            operationInFlight = false
+        } else {
+            operationWaiters.removeFirst().resume()
         }
     }
 
@@ -258,6 +294,7 @@ public actor BroadlinkACSession {
         var lastTimeout: Error = BreezeError.timeout
         let attempts = Self.timeoutRetries + 1
         for _ in 0..<attempts {
+            try Task.checkCancellation()
             let count = packetCount &+ 1
             let packet = try OuterPacket.build(
                 command: command,
@@ -276,6 +313,8 @@ public actor BroadlinkACSession {
                     throw BreezeError.deviceError(response.errorCode)
                 }
                 return try AES128CBC.decrypt(response.ciphertext, key: key, iv: iv)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 if case BreezeError.timeout = error {
                     lastTimeout = error

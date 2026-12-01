@@ -21,16 +21,25 @@ public final class NWUDPTransport: UDPTransport, @unchecked Sendable {
     }
 
     public func send(_ datagram: Data, timeout: Duration) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            let gate = ResumeGate<Data>()
-            gate.arm(continuation)
-            queue.async {
-                self.sendOnQueue(datagram, timeout: timeout, gate: gate)
+        let gate = ResumeGate<Data>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                gate.arm(continuation)
+                self.queue.async {
+                    self.sendOnQueue(datagram, timeout: timeout, gate: gate)
+                }
+            }
+        } onCancel: {
+            self.queue.async {
+                // 取消后丢掉还挂着的接收，避免迟到的旧包被下一次发送读走。
+                guard gate.fail(CancellationError()) else { return }
+                self.reopen()
             }
         }
     }
 
     private func sendOnQueue(_ datagram: Data, timeout: Duration, gate: ResumeGate<Data>) {
+        guard !gate.isFinished else { return }
         let current = connection
         let generation = generation
         current.send(content: datagram, completion: .contentProcessed { error in
@@ -88,6 +97,12 @@ private final class ResumeGate<T>: @unchecked Sendable {
         }
         self.continuation = continuation
         lock.unlock()
+    }
+
+    var isFinished: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return finished
     }
 
     @discardableResult
