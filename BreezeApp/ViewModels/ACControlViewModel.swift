@@ -379,7 +379,10 @@ final class DeviceListViewModel {
 
     func updateDevices(_ devices: [ACDeviceConfig]) {
         guard devices != self.devices else { return }
+        let configurationsChanged = Set(devices) != Set(self.devices)
         self.devices = devices
+        // 行顺序变化时保留现有状态和在途查询。
+        guard configurationsChanged else { return }
         pruneAndResetChanged(devices: devices)
         guard isVisible else { return }
         restartLoop()

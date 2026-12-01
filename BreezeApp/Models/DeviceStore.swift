@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 @MainActor
 @Observable
@@ -30,6 +31,11 @@ final class DeviceStore {
         sanitized.host = config.host.trimmingCharacters(in: .whitespacesAndNewlines)
         sanitized.macString = ACDeviceConfig.normalizeMAC(config.macString)
         devices[index] = sanitized
+        save()
+    }
+
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        devices.move(fromOffsets: source, toOffset: destination)
         save()
     }
 

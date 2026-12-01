@@ -13,6 +13,7 @@ struct ContentView: View {
     /// 列表还在屏上时才轮询。控制页和调试 sheet 会把它停掉，避免和写入抢同一条会话。
     @State private var listOnScreen = false
     @State private var controlOnScreen = false
+    @State private var editMode: EditMode = .inactive
 
     var body: some View {
         NavigationStack {
@@ -33,6 +34,11 @@ struct ContentView: View {
                         Label("协议调试", systemImage: "wrench.and.screwdriver")
                     }
                 }
+                if store.devices.count > 1 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        EditButton()
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingAddSheet = true
@@ -41,6 +47,7 @@ struct ContentView: View {
                     }
                 }
             }
+            .environment(\.editMode, $editMode)
             .sheet(isPresented: $showingAddSheet) {
                 DeviceFormSheet { newConfig in
                     store.add(newConfig)
@@ -83,59 +90,24 @@ struct ContentView: View {
         List {
             Section("我的空调") {
                 ForEach(store.devices) { device in
-                    NavigationLink {
-                        ACControlView(
-                            config: device,
-                            onEdit: {
-                                editingDevice = device
-                            },
-                            onOpenDebug: {
-                                debugPrefill = device
-                                showingDebugSheet = true
-                            },
-                            onVisibilityChange: { isVisible in
-                                controlOnScreen = isVisible
-                                syncListPolling()
+                    deviceLink(for: device)
+                        .moveDisabled(store.devices.count < 2)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                store.delete(id: device.id)
+                            } label: {
+                                Label("删除", systemImage: "trash")
                             }
-                        )
-                    } label: {
-                        deviceRow(for: device)
-                    }
-                    .contextMenu {
-                        Button {
-                            editingDevice = device
-                        } label: {
-                            Label("编辑设备", systemImage: "pencil")
-                        }
 
-                        Button {
-                            debugPrefill = device
-                            showingDebugSheet = true
-                        } label: {
-                            Label("协议调试", systemImage: "wrench.and.screwdriver")
+                            Button {
+                                editingDevice = device
+                            } label: {
+                                Label("编辑", systemImage: "pencil")
+                            }
+                            .tint(.blue)
                         }
-
-                        Button(role: .destructive) {
-                            store.delete(id: device.id)
-                        } label: {
-                            Label("删除设备", systemImage: "trash")
-                        }
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
-                            store.delete(id: device.id)
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
-
-                        Button {
-                            editingDevice = device
-                        } label: {
-                            Label("编辑", systemImage: "pencil")
-                        }
-                        .tint(.blue)
-                    }
                 }
+                .onMove(perform: store.move)
             }
         }
         .refreshable {
@@ -153,6 +125,9 @@ struct ContentView: View {
             syncListPolling()
         }
         .onChange(of: store.devices) { _, newDevices in
+            if newDevices.count < 2, editMode == .active {
+                editMode = .inactive
+            }
             listViewModel.updateDevices(newDevices)
         }
     }
@@ -163,6 +138,47 @@ struct ContentView: View {
             listViewModel.start(devices: store.devices)
         } else {
             listViewModel.stop()
+        }
+    }
+
+    private func deviceLink(for device: ACDeviceConfig) -> some View {
+        NavigationLink {
+            ACControlView(
+                config: device,
+                onEdit: {
+                    editingDevice = device
+                },
+                onOpenDebug: {
+                    debugPrefill = device
+                    showingDebugSheet = true
+                },
+                onVisibilityChange: { isVisible in
+                    controlOnScreen = isVisible
+                    syncListPolling()
+                }
+            )
+        } label: {
+            deviceRow(for: device)
+        }
+        .contextMenu {
+            Button {
+                editingDevice = device
+            } label: {
+                Label("编辑设备", systemImage: "pencil")
+            }
+
+            Button {
+                debugPrefill = device
+                showingDebugSheet = true
+            } label: {
+                Label("协议调试", systemImage: "wrench.and.screwdriver")
+            }
+
+            Button(role: .destructive) {
+                store.delete(id: device.id)
+            } label: {
+                Label("删除设备", systemImage: "trash")
+            }
         }
     }
 
