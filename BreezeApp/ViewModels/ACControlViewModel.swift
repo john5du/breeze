@@ -14,13 +14,13 @@ final class ACControlViewModel {
     private(set) var state: ACState?
     private(set) var ambientTemperature: UInt8?
     private(set) var displayedTemperature: Double = 24.0
-    private(set) var isRefreshing = false
     private(set) var isWriting = false
     private(set) var hasPendingTemperatureWrite = false
     private(set) var errorMessage: String?
     private(set) var lastUpdated: Date?
 
     private let session: BroadlinkACSession?
+    private var activeRefreshCount = 0
     private var activeWriteCount = 0
     /// 调温和其他控制都会增加。已经发出的轮询用它丢掉过期结果。
     private var writeGeneration: UInt64 = 0
@@ -46,6 +46,10 @@ final class ACControlViewModel {
 
     var isWriteInFlight: Bool {
         activeWriteCount > 0 || hasPendingTemperatureWrite
+    }
+
+    var isRefreshing: Bool {
+        activeRefreshCount > 0
     }
 
     var currentMode: ACMode? {
@@ -88,9 +92,13 @@ final class ACControlViewModel {
         }
     }
 
-    func stopPolling() {
+    func pausePolling() {
         pollingTask?.cancel()
         pollingTask = nil
+    }
+
+    func stopPolling() {
+        pausePolling()
         if let temperatureDebounceTask {
             temperatureDebounceTask.cancel()
             self.temperatureDebounceTask = nil
@@ -286,11 +294,11 @@ final class ACControlViewModel {
 
         let generationBeforePoll = writeGeneration
         if showSpinner {
-            isRefreshing = true
+            activeRefreshCount += 1
         }
         defer {
             if showSpinner {
-                isRefreshing = false
+                activeRefreshCount -= 1
             }
         }
 
@@ -323,7 +331,7 @@ final class ACControlViewModel {
         } catch is CancellationError {
             return
         } catch {
-            guard generationBeforePoll == writeGeneration, !isWriteInFlight else {
+            guard !Task.isCancelled, generationBeforePoll == writeGeneration, !isWriteInFlight else {
                 return
             }
             errorMessage = BreezeErrorFormatter.describe(error)

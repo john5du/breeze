@@ -7,6 +7,7 @@ struct ACControlView: View {
     private let onOpenDebug: () -> Void
     private let onVisibilityChange: (Bool) -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: ACControlViewModel
 
     init(
@@ -62,14 +63,23 @@ struct ACControlView: View {
                 }
             }
         }
-        .task {
+        .onAppear {
             onVisibilityChange(true)
-            viewModel.startPolling()
+        }
+        .task(id: scenePhase) {
+            guard !Task.isCancelled else { return }
+            if scenePhase == .active {
+                viewModel.startPolling()
+            } else {
+                viewModel.pausePolling()
+            }
         }
         .onChange(of: config) { _, newConfig in
             viewModel.stopPolling()
             viewModel = ACControlViewModel(config: newConfig)
-            viewModel.startPolling()
+            if scenePhase == .active {
+                viewModel.startPolling()
+            }
         }
         .onDisappear {
             onVisibilityChange(false)

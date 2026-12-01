@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     let store: DeviceStore
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var listViewModel = DeviceListViewModel()
     @State private var showingAddSheet = false
     @State private var editingDevice: ACDeviceConfig?
@@ -53,6 +54,9 @@ struct ContentView: View {
             .sheet(isPresented: $showingDebugSheet) {
                 DebugSheetView(prefill: debugPrefill)
             }
+        }
+        .onChange(of: scenePhase) { _, _ in
+            syncListPolling()
         }
     }
 
@@ -155,7 +159,7 @@ struct ContentView: View {
 
     /// 控制页或调试页打开时停掉列表轮询。写入和 `0x65` 不能和列表查询叠在同一条会话上。
     private func syncListPolling() {
-        if listOnScreen && !controlOnScreen && !showingDebugSheet {
+        if scenePhase == .active && listOnScreen && !controlOnScreen && !showingDebugSheet {
             listViewModel.start(devices: store.devices)
         } else {
             listViewModel.stop()
