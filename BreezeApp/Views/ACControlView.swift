@@ -9,6 +9,8 @@ struct ACControlView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: ACControlViewModel
+    @State private var showingOffTimer = false
+    @State private var offTimerSelection = 30
 
     init(
         config: ACDeviceConfig,
@@ -41,6 +43,9 @@ struct ACControlView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(config.name)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingOffTimer) {
+            offTimerSheet
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
@@ -203,6 +208,8 @@ struct ACControlView: View {
             .buttonStyle(.borderedProminent)
             .tint(isPowerOn ? .red : .accentColor)
 
+            offTimerRow
+
             Text("模式")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -301,6 +308,82 @@ struct ACControlView: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 
+    private var activeOffTimer: ACOffTimer? {
+        guard let state = viewModel.state, state.power, state.offTimer.isEnabled else { return nil }
+        return state.offTimer
+    }
+
+    private var canSetOffTimer: Bool {
+        viewModel.state?.power == true && !viewModel.isWriteInFlight
+    }
+
+    private var offTimerRow: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("延时关机", systemImage: "timer")
+                if let timer = activeOffTimer {
+                    Text(timer.durationMinutes == 0 ? "已启用" : "已设 \(Self.offTimerLabel(timer.durationMinutes))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            HStack {
+                if activeOffTimer != nil {
+                    Button("取消定时", role: .destructive) {
+                        viewModel.cancelOffTimer()
+                    }
+                    .buttonStyle(.bordered)
+                }
+                Button(activeOffTimer == nil ? "设置" : "修改") {
+                    let current = activeOffTimer?.durationMinutes ?? 30
+                    offTimerSelection = ACOffTimer.supportedDelays.contains(current) ? current : 30
+                    showingOffTimer = true
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(activeOffTimer == nil ? "设置延时关机" : "修改延时关机")
+            }
+            .disabled(!canSetOffTimer)
+        }
+    }
+
+    private var offTimerSheet: some View {
+        NavigationStack {
+            ScrollView {
+                OffTimerDial(minutes: $offTimerSelection, durationLabel: Self.offTimerLabel(offTimerSelection))
+                    .frame(maxWidth: 300)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 16)
+                    .disabled(!canSetOffTimer)
+            }
+            .navigationTitle("延时关机")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { showingOffTimer = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("设定") {
+                        showingOffTimer = false
+                        viewModel.setOffTimer(minutes: offTimerSelection)
+                    }
+                    .disabled(!canSetOffTimer)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private static func offTimerLabel(_ minutes: Int) -> String {
+        let (hours, remainder) = minutes.quotientAndRemainder(dividingBy: 60)
+        if hours == 0 { return "\(remainder) 分钟" }
+        if remainder == 0 { return "\(hours) 小时" }
+        return "\(hours) 小时 \(remainder) 分钟"
+    }
+
     private var swingCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("扫风")
@@ -392,5 +475,112 @@ struct ACControlView: View {
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+private struct OffTimerDial: View {
+    @Binding var minutes: Int
+    let durationLabel: String
+
+    @Environment(\.isEnabled) private var isEnabled
+    @GestureState private var isDragging = false
+    @State private var dragAngle: Double?
+
+    private static let delays = ACOffTimer.supportedDelays
+    private static let startAngle = 135.0
+    private static let sweep = 270.0
+    private let thumbSize: CGFloat = 30
+    private let trackStyle = StrokeStyle(lineWidth: 12, lineCap: .round)
+
+    private var selectedIndex: Int { Self.delays.firstIndex(of: minutes) ?? 0 }
+    private var lastIndex: Int { Self.delays.count - 1 }
+    private var progress: Double { Double(selectedIndex) / Double(lastIndex) }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let radius = max(0, (min(size.width, size.height) - thumbSize) / 2)
+            let thumbAngle = (Self.startAngle + progress * Self.sweep) * .pi / 180
+
+            ZStack {
+                ZStack {
+                    Circle()
+                        .trim(from: 0, to: Self.sweep / 360)
+                        .stroke(.secondary.opacity(0.2), style: trackStyle)
+                    Circle()
+                        .trim(from: 0, to: progress * Self.sweep / 360)
+                        .stroke(Color.accentColor, style: trackStyle)
+                }
+                .frame(width: 2 * radius, height: 2 * radius)
+                .rotationEffect(.degrees(Self.startAngle))
+
+                VStack(spacing: 4) {
+                    Text(durationLabel)
+                        .font(.title.weight(.semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    Text("后关机")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(width: 1.5 * radius)
+
+                Circle()
+                    .fill(Color(.systemBackground))
+                    .overlay { Circle().strokeBorder(Color.accentColor, lineWidth: 4) }
+                    .frame(width: thumbSize, height: thumbSize)
+                    .position(x: center.x + radius * cos(thumbAngle), y: center.y + radius * sin(thumbAngle))
+            }
+            .frame(width: size.width, height: size.height)
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($isDragging) { _, dragging, _ in dragging = true }
+                    .onChanged { drag in
+                        guard isEnabled else { return }
+                        let x = drag.location.x - center.x
+                        let y = drag.location.y - center.y
+                        guard hypot(x, y) >= radius * 0.55 else { return }
+
+                        let angle = Self.angleForDrag(x: x, y: y, previous: dragAngle)
+                        dragAngle = angle
+                        let fraction = min(max(angle, 0), Self.sweep) / Self.sweep
+                        let index = Int((fraction * Double(lastIndex)).rounded())
+                        minutes = Self.delays[index]
+                    }
+            )
+            .onChange(of: isDragging) { _, dragging in
+                if !dragging { dragAngle = nil }
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .opacity(isEnabled ? 1 : 0.5)
+        .sensoryFeedback(.selection, trigger: minutes)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("关机时长")
+        .accessibilityValue(durationLabel)
+        .accessibilityAdjustableAction { direction in
+            guard isEnabled else { return }
+            switch direction {
+            case .increment:
+                minutes = Self.delays[min(selectedIndex + 1, lastIndex)]
+            case .decrement:
+                minutes = Self.delays[max(selectedIndex - 1, 0)]
+            @unknown default:
+                break
+            }
+        }
+    }
+
+    private static func angleForDrag(x: CGFloat, y: CGFloat, previous: Double?) -> Double {
+        let degrees = Double(atan2(y, x)) * 180 / .pi
+        let offset = (degrees - startAngle + 360).truncatingRemainder(dividingBy: 360)
+        if let previous {
+            // 保持拖动角度连续，越过圆环缺口时仍停在同一端。
+            return offset + 360 * ((previous - offset) / 360).rounded()
+        }
+        return offset > (sweep + 360) / 2 ? offset - 360 : offset
     }
 }

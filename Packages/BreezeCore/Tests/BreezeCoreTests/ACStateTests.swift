@@ -49,6 +49,50 @@ final class ACStateTests: XCTestCase {
         )
     }
 
+    func testSection85OffTimerMatchesCapturedWriteAndRoundTrips() throws {
+        var state = sampleState(
+            horizontal: HorizontalFixation.leftFlap.rawValue,
+            fanSpeed: FanSpeed.low.rawValue,
+            mode: ACMode.dry.rawValue,
+            display: false
+        )
+        state.offTimer = try ACOffTimer(delayMinutes: 30)
+        XCTAssertHex(
+            state.controlPlaintext(),
+            "1900BB00068000000F00010187200F601E400000600000000019BD0000000000"
+        )
+
+        var response = state.controlPlaintext()
+        response[4] = 0x07 // 状态应答类型
+        XCTAssertEqual(try ACState.decodeStatusResponse(response), state)
+
+        // 实机取消定时后保留上一次的两个小时，定时启用位清 0。
+        response[15] = 0xA2 // 自动风速、定时小时 2
+        response[16] = 0x40 // 强力、定时分钟 0
+        response[20] = 0x20 // 开机、定时未启用
+        let cancelled = try ACState.decodeStatusResponse(response)
+        XCTAssertFalse(cancelled.offTimer.isEnabled)
+        XCTAssertEqual(cancelled.offTimer.durationMinutes, 120)
+        XCTAssertTrue(cancelled.turbo)
+        XCTAssertEqual(cancelled.fanSpeed, FanSpeed.auto.rawValue)
+        XCTAssertEqual(cancelled.stateBlock()[13], 0xA2)
+        XCTAssertEqual(cancelled.stateBlock()[14], 0x40)
+        XCTAssertEqual(cancelled.stateBlock()[18], 0x20)
+    }
+
+    func testOffTimerDelayBoundsAndHalfHourSteps() throws {
+        XCTAssertEqual(try ACOffTimer(delayMinutes: 30).durationMinutes, 30)
+        XCTAssertEqual(try ACOffTimer(delayMinutes: 120).durationMinutes, 120)
+        let maximum = try ACOffTimer(delayMinutes: 23 * 60 + 30)
+        XCTAssertEqual(maximum.hours, 23)
+        XCTAssertEqual(maximum.minutes, 30)
+        for delay in [Int.min, 0, 1, 31, 24 * 60, Int.max] {
+            XCTAssertThrowsError(try ACOffTimer(delayMinutes: delay)) { error in
+                XCTAssertEqual(error as? BreezeError, .invalidOffTimerDelay)
+            }
+        }
+    }
+
     func testTemperatureClampClearsHalfBit() {
         let tooLow = sampleState(temperature: 15.5, vertical: 0)
         XCTAssertEqual(tooLow.stateBlock()[10], 0x40) // (8 << 3) | 0

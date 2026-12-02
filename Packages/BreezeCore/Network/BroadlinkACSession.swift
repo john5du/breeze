@@ -103,8 +103,19 @@ public actor BroadlinkACSession {
 
     public func setPower(_ on: Bool) async throws -> ACState {
         try await update { state in
+            if state.power != on {
+                state.offTimer.isEnabled = false
+            }
             state.power = on
         }
+    }
+
+    public func setOffTimer(minutes: Int) async throws -> ACState {
+        try await updateOffTimer(ACOffTimer(delayMinutes: minutes))
+    }
+
+    public func cancelOffTimer() async throws -> ACState {
+        try await updateOffTimer(nil)
     }
 
     public func setMode(_ mode: ACMode) async throws -> ACState {
@@ -187,6 +198,33 @@ public actor BroadlinkACSession {
             try await self.readWithAuth {
                 try await self.apply(mutate)
             }
+        }
+    }
+
+    private func updateOffTimer(_ timer: ACOffTimer?) async throws -> ACState {
+        try await exclusively {
+            let requested = try await self.readWithAuth {
+                var current = try await self.readState()
+                // 定时关机只在开机时写入。关机状态可能有遥控器设置的开机定时。
+                guard current.power else { return current }
+                if let timer {
+                    current.offTimer = timer
+                } else {
+                    current.offTimer.isEnabled = false
+                }
+                try await self.commit(&current)
+                return current
+            }
+            guard requested.power else {
+                throw BreezeError.offTimerRequiresPower(observedState: requested)
+            }
+
+            let confirmed = try await self.readWithAuth { try await self.readState() }
+            guard confirmed.power, confirmed.offTimer.isEnabled == requested.offTimer.isEnabled,
+                  timer == nil || confirmed.offTimer == requested.offTimer else {
+                throw BreezeError.offTimerNotConfirmed(observedState: confirmed)
+            }
+            return confirmed
         }
     }
 

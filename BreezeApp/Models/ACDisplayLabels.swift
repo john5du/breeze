@@ -103,6 +103,12 @@ enum BreezeErrorFormatter {
             return "状态报文校验或格式无效"
         case .invalidInfoPacket:
             return "室温报文格式无效"
+        case .invalidOffTimerDelay:
+            return "请选择半小时一档的关机时长"
+        case .offTimerRequiresPower:
+            return "请在空调开机时设置或取消延时关机"
+        case .offTimerNotConfirmed:
+            return "空调未确认这次延时关机操作"
         case .timeout:
             return "UDP 请求超时，请确认设备在同一局域网且 IP/MAC 正确"
         case .emptyResponse:

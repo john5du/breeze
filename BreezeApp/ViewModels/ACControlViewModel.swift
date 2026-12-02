@@ -129,6 +129,18 @@ final class ACControlViewModel {
         }
     }
 
+    func setOffTimer(minutes: Int) {
+        performWrite { session in
+            try await session.setOffTimer(minutes: minutes)
+        }
+    }
+
+    func cancelOffTimer() {
+        performWrite { session in
+            try await session.cancelOffTimer()
+        }
+    }
+
     func setMode(_ mode: ACMode) {
         performWrite { session in
             try await session.setMode(mode)
@@ -274,18 +286,24 @@ final class ACControlViewModel {
 
             do {
                 let updated = try await action(session)
-                self.state = updated
-                if !self.hasPendingTemperatureWrite {
-                    self.displayedTemperature = updated.temperature
-                }
+                self.applyWriteState(updated)
                 self.errorMessage = nil
-                self.lastUpdated = Date()
             } catch {
-                if self.writeGeneration == generation {
-                    self.errorMessage = BreezeErrorFormatter.describe(error)
+                guard self.writeGeneration == generation else { return }
+                if let observedState = (error as? BreezeError)?.observedState {
+                    self.applyWriteState(observedState)
                 }
+                self.errorMessage = BreezeErrorFormatter.describe(error)
             }
         }
+    }
+
+    private func applyWriteState(_ updated: ACState) {
+        state = updated
+        if !hasPendingTemperatureWrite {
+            displayedTemperature = updated.temperature
+        }
+        lastUpdated = Date()
     }
 
     private func pollOnce(showSpinner: Bool) async {

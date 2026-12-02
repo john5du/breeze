@@ -123,13 +123,15 @@ final class BroadlinkACSessionTests: XCTestCase {
     }
 
     func testSetTemperatureReadsFullStateThenChangesOneField() async throws {
-        let current = sampleState(
+        var timed = sampleState(
             temperature: 24,
             vertical: VerticalFixation.top.rawValue,
             horizontal: HorizontalFixation.leftRightFix.rawValue,
             fanSpeed: FanSpeed.auto.rawValue,
             mode: ACMode.cooling.rawValue
         )
+        timed.offTimer = try ACOffTimer(delayMinutes: 150)
+        let current = timed
         let script = CallScript()
         let transport = ScriptedTransport { packet in
             try script.respond(packet) {
@@ -156,6 +158,7 @@ final class BroadlinkACSessionTests: XCTestCase {
         XCTAssertEqual(updated.horizontal, HorizontalFixation.leftRightFix.rawValue)
         XCTAssertEqual(updated.mode, ACMode.cooling.rawValue)
         XCTAssertFalse(updated.ifeel)
+        XCTAssertEqual(updated.offTimer, current.offTimer)
 
         let sent = transport.sent
         XCTAssertEqual(sent.map(commandByte), [0x65, 0x6A, 0x6A])
@@ -167,6 +170,96 @@ final class BroadlinkACSessionTests: XCTestCase {
         XCTAssertEqual(control[14] >> 7, 1) // 半度
         XCTAssertEqual(control[17] & 0x08, 0) // ifeel 被编码器清掉
         XCTAssertEqual(control[17] >> 5, ACMode.cooling.rawValue)
+        XCTAssertEqual(control[15] & 0x1F, 2) // 定时小时
+        XCTAssertEqual(control[16] & 0x1F, 30) // 定时分钟
+        XCTAssertEqual(control[20] & 0x40, 0x40) // 定时启用
+    }
+
+    func testSetAndCancelOffTimerReadBackDeviceState() async throws {
+        let initial = sampleState(turbo: true)
+        var timed = initial
+        timed.offTimer = try ACOffTimer(delayMinutes: 30)
+        let enabled = timed
+        timed.offTimer.isEnabled = false
+        let disabled = timed
+        let script = CallScript()
+        let transport = ScriptedTransport { packet in
+            try script.respond(packet) {
+                switch script.calls {
+                case 1: return try self.authResponse()
+                case 2: return try self.statusResponse(initial)
+                case 3, 6: return try self.controlAck()
+                case 4, 5: return try self.statusResponse(enabled)
+                default: return try self.statusResponse(disabled)
+                }
+            }
+        }
+        let session = try BroadlinkACSession(name: "room", host: "10.0.0.8", mac: requireHex("b4430da741af"), transport: transport)
+        let set = try await session.setOffTimer(minutes: 30)
+        let cancelled = try await session.cancelOffTimer()
+        XCTAssertEqual(set, enabled)
+        XCTAssertEqual(cancelled, disabled)
+
+        let sent = transport.sent
+        XCTAssertEqual(sent.count, 7)
+        XCTAssertEqual(try decryptPayload(sent[2], key: sessionKey), enabled.controlPlaintext())
+        XCTAssertEqual(try decryptPayload(sent[5], key: sessionKey), disabled.controlPlaintext())
+        for index in [1, 3, 4, 6] {
+            XCTAssertEqual(try decryptPayload(sent[index], key: sessionKey), Broadlink.getACStates)
+        }
+    }
+
+    func testOffTimerRejectsInvalidDelayAndDoesNotTurnOnDevice() async throws {
+        let poweredOff = sampleState(power: false)
+        let transport = ScriptedTransport { packet in
+            if commandByte(packet) == Broadlink.commandAuth { return try self.authResponse() }
+            return try self.statusResponse(poweredOff)
+        }
+        let session = try BroadlinkACSession(name: "room", host: "10.0.0.8", mac: requireHex("b4430da741af"), transport: transport)
+        do {
+            _ = try await session.setOffTimer(minutes: 1)
+            XCTFail("expected invalid delay")
+        } catch let error as BreezeError {
+            XCTAssertEqual(error, .invalidOffTimerDelay)
+        }
+        XCTAssertTrue(transport.sent.isEmpty)
+        do {
+            _ = try await session.setOffTimer(minutes: 30)
+            XCTFail("expected powered-off error")
+        } catch let error as BreezeError {
+            XCTAssertEqual(error, .offTimerRequiresPower(observedState: poweredOff))
+            XCTAssertEqual(error.observedState, poweredOff)
+        }
+        XCTAssertEqual(transport.sent.count, 2)
+    }
+
+    func testOffTimerRequiresReadbackAfterAcknowledgment() async throws {
+        let initial = sampleState()
+        var timed = sampleState(temperature: 25)
+        timed.offTimer = try ACOffTimer(delayMinutes: 60)
+        let readback = timed
+        let script = CallScript()
+        let transport = ScriptedTransport { packet in
+            try script.respond(packet) {
+                switch script.calls {
+                case 1: return try self.authResponse()
+                case 2: return try self.statusResponse(initial)
+                case 3: return try self.controlAck()
+                default: return try self.statusResponse(readback)
+                }
+            }
+        }
+        let session = try BroadlinkACSession(name: "room", host: "10.0.0.8", mac: requireHex("b4430da741af"), transport: transport)
+        do {
+            _ = try await session.setOffTimer(minutes: 30)
+            XCTFail("expected unconfirmed timer")
+        } catch let error as BreezeError {
+            XCTAssertEqual(error, .offTimerNotConfirmed(observedState: readback))
+            XCTAssertEqual(error.observedState, readback)
+        }
+        let observed = await session.state
+        XCTAssertEqual(observed, readback)
+        XCTAssertEqual(transport.sent.count, 4)
     }
 
     func testTurboClearsMuteAndFanThenMuteClearsTurbo() async throws {

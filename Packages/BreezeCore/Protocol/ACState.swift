@@ -38,6 +38,29 @@ public enum HorizontalFixation: UInt8, Sendable, Equatable {
     case leftRightFix = 7
 }
 
+public struct ACOffTimer: Sendable, Equatable {
+    public static let supportedDelays = Array(stride(from: 30, through: 23 * 60 + 30, by: 30))
+
+    let hours: UInt8
+    let minutes: UInt8
+    public internal(set) var isEnabled: Bool
+
+    public var durationMinutes: Int { Int(hours) * 60 + Int(minutes) }
+
+    init(hours: UInt8 = 0, minutes: UInt8 = 0, isEnabled: Bool = false) {
+        self.hours = hours
+        self.minutes = minutes
+        self.isEnabled = isEnabled
+    }
+
+    init(delayMinutes: Int) throws {
+        guard Self.supportedDelays.contains(delayMinutes) else {
+            throw BreezeError.invalidOffTimerDelay
+        }
+        self.init(hours: UInt8(delayMinutes / 60), minutes: UInt8(delayMinutes % 60), isEnabled: true)
+    }
+}
+
 /// 23 字节状态块。未命名的 3 位值用 `UInt8` 原样保留，避免读改写时丢掉设备当前值。
 public struct ACState: Sendable, Equatable {
     public static let temperatureMin = 16.0
@@ -54,6 +77,7 @@ public struct ACState: Sendable, Equatable {
     public var mode: UInt8
     /// 内层 byte 18，bit5。
     public var power: Bool
+    public internal(set) var offTimer = ACOffTimer()
     /// 内层 byte 15，bit2。
     public var sleep: Bool
     /// 内层 byte 20，bit4。
@@ -123,6 +147,11 @@ public struct ACState: Sendable, Equatable {
         sleep = (byte15 >> 2) & 0x01 == 1 // sleep bit2
         ifeel = (byte15 >> 3) & 0x01 == 1 // ifeel bit3，仅解码
         power = (byte18 >> 5) & 0x01 == 1 // power bit5
+        offTimer = ACOffTimer(
+            hours: inner[13] & 0x1F, // 定时小时 bit4–0
+            minutes: byte14 & 0x1F, // 定时分钟 bit4–0
+            isEnabled: byte18 & 0x40 != 0 // 定时启用 bit6
+        )
         clean = (byte18 >> 2) & 0x01 == 1 // clean bit2
         health = (byte18 >> 1) & 0x01 == 1 // health bit1
         display = (byte20 >> 4) & 0x01 == 1 // display bit4
@@ -167,12 +196,14 @@ public struct ACState: Sendable, Equatable {
         bytes[10] = (code << 3) | (vertical & 0x07) // 温度 bit7–3，垂直扫风 bit2–0
         bytes[11] = (horizontal & 0x07) << 5 // 水平扫风 bit7–5
         bytes[12] = 0x0F | (quantized.half ? 0x80 : 0) // 半度 bit7，低 4 位常量 0x0F
-        bytes[13] = (fanSpeed & 0x07) << 5 // 风速 bit7–5
+        bytes[13] = ((fanSpeed & 0x07) << 5) | (offTimer.hours & 0x1F) // 风速 bit7–5，定时小时 bit4–0
+        bytes[14] = offTimer.minutes & 0x1F // 定时分钟 bit4–0
         if mute { bytes[14] |= 0x80 } // mute bit7
         if turbo { bytes[14] |= 0x40 } // turbo bit6
         bytes[15] = (mode & 0x07) << 5 // mode bit7–5
         if sleep { bytes[15] |= 0x04 } // sleep bit2。ifeel bit3 保持 0
         if power { bytes[18] |= 0x20 } // power bit5
+        if offTimer.isEnabled { bytes[18] |= 0x40 } // 定时启用 bit6
         if clean { bytes[18] |= 0x04 } // clean bit2
         if health { bytes[18] |= 0x02 } // health bit1
         if display { bytes[20] |= 0x10 } // display bit4
