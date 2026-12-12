@@ -12,6 +12,7 @@
 		172D31E95AEE748C99F39F7D /* ACSessionCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74888110C2A0A9657A5CA4F1 /* ACSessionCenter.swift */; };
 		1943B8EE996141D8EDEC00A0 /* DebugSessionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA86D239A11E55038001D7CB /* DebugSessionViewModel.swift */; };
 		1C509DD5E16C52367E2492B3 /* BreezeShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81E73E61E134946ACB8CB562 /* BreezeShortcuts.swift */; };
+		313CFFE6489E79B1C056445C /* ACOffTimerDelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B9F4CBA9629F57DB892F4FD /* ACOffTimerDelay.swift */; };
 		36FA211FA10E916B535CA7BF /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F649A85BCA6FD0DDD273F32A /* ContentView.swift */; };
 		4442E8756E2D837B05BC45CE /* ACDeviceEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20EC013A56D0E65B601F1DF3 /* ACDeviceEntity.swift */; };
 		446C445F24A1B0402CFFFD95 /* ACDisplayLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B9AFD9C71B65A0914A75113 /* ACDisplayLabels.swift */; };
@@ -19,6 +20,7 @@
 		58438660803F445D4D0137B6 /* ACControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43F777A3C60EC8C5F00AC2FA /* ACControlView.swift */; };
 		5CF33DACCD0809654227535A /* ACWriteCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C5683E0D379214004E20F14 /* ACWriteCoordinator.swift */; };
 		5DF367F1AB02D73ED8C87B26 /* BreezeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61585295F2ACBAD0CD5A3414 /* BreezeApp.swift */; };
+		5FB7C85A3B3CF5D46C5EC069 /* ACControlIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C111413BEC07AF17D9F863 /* ACControlIntents.swift */; };
 		9375F2394BC31120AC2E1B4C /* ACShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0735FBD159F4E3AAFF99295 /* ACShortcutTests.swift */; };
 		96666DDD8A8406FF610A3930 /* DeviceFormSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77A91E7F235A0C9E9FC60C1 /* DeviceFormSheet.swift */; };
 		9AA046C367B4210F53734BC3 /* ACTemperature.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9EC5819FC8AD10081840DB1 /* ACTemperature.swift */; };
@@ -51,7 +53,9 @@
 		4D2C5A1346410B7F09411B40 /* DeviceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
 		61585295F2ACBAD0CD5A3414 /* BreezeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreezeApp.swift; sourceTree = "<group>"; };
 		74888110C2A0A9657A5CA4F1 /* ACSessionCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACSessionCenter.swift; sourceTree = "<group>"; };
+		7B9F4CBA9629F57DB892F4FD /* ACOffTimerDelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACOffTimerDelay.swift; sourceTree = "<group>"; };
 		81E73E61E134946ACB8CB562 /* BreezeShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreezeShortcuts.swift; sourceTree = "<group>"; };
+		83C111413BEC07AF17D9F863 /* ACControlIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACControlIntents.swift; sourceTree = "<group>"; };
 		8F08DF5451E711ED903F240E /* BreezeAppTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BreezeAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9EECFC2D73E15E7B12533C77 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B65E2B15925513AB4A0D8BE9 /* Breeze.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Breeze.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -142,8 +146,10 @@
 		8D8A1501D1DFF5A9AEA9BFC6 /* Intents */ = {
 			isa = PBXGroup;
 			children = (
+				83C111413BEC07AF17D9F863 /* ACControlIntents.swift */,
 				20EC013A56D0E65B601F1DF3 /* ACDeviceEntity.swift */,
 				2065B76528A611A81505CA71 /* ACIntents.swift */,
+				7B9F4CBA9629F57DB892F4FD /* ACOffTimerDelay.swift */,
 				F9EC5819FC8AD10081840DB1 /* ACTemperature.swift */,
 				81E73E61E134946ACB8CB562 /* BreezeShortcuts.swift */,
 			);
@@ -269,12 +275,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5FB7C85A3B3CF5D46C5EC069 /* ACControlIntents.swift in Sources */,
 				58438660803F445D4D0137B6 /* ACControlView.swift in Sources */,
 				A87B08D303D41904E7E283C4 /* ACControlViewModel.swift in Sources */,
 				5274641E36A7450F6EF17735 /* ACDeviceConfig.swift in Sources */,
 				4442E8756E2D837B05BC45CE /* ACDeviceEntity.swift in Sources */,
 				446C445F24A1B0402CFFFD95 /* ACDisplayLabels.swift in Sources */,
 				16DEA51E4EF32A4AAE4E6124 /* ACIntents.swift in Sources */,
+				313CFFE6489E79B1C056445C /* ACOffTimerDelay.swift in Sources */,
 				172D31E95AEE748C99F39F7D /* ACSessionCenter.swift in Sources */,
 				9AA046C367B4210F53734BC3 /* ACTemperature.swift in Sources */,
 				5CF33DACCD0809654227535A /* ACWriteCoordinator.swift in Sources */,

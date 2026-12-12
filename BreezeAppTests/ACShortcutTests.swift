@@ -8,10 +8,42 @@ final class ACShortcutTests: XCTestCase {
         ACDeviceConfig(name: name, host: "192.0.2.1", macString: "01:23:45:67:89:AB")
     }
 
+    private static func state(power: Bool) -> ACState {
+        ACState(temperature: 23, vertical: 0, horizontal: 0, fanSpeed: 0, mode: 0, power: power,
+                sleep: false, display: false, health: false, clean: false, turbo: false, mute: false,
+                mildew: false, ifeel: false)
+    }
+
     func testTemperatureChoicesCoverEveryHalfDegree() {
         let expected = Array(stride(from: ACState.temperatureMin, through: ACState.temperatureMax, by: 0.5))
         XCTAssertEqual(ACTemperature.allCases.map(\.celsius), expected)
         XCTAssertEqual(Set(ACTemperature.caseDisplayRepresentations.keys), Set(ACTemperature.allCases))
+    }
+
+    func testModeAndFanChoicesMatchTheControlPanel() {
+        XCTAssertEqual(ACModeChoice.allCases.map(\.value), ACMode.allChoices)
+        XCTAssertEqual(ACFanSpeedChoice.allCases.map(\.value), FanSpeed.selectableChoices)
+        for choice in ACModeChoice.allCases {
+            XCTAssertEqual(String(localized: choice.localizedStringResource), choice.value.displayName)
+        }
+        for choice in ACFanSpeedChoice.allCases {
+            XCTAssertEqual(String(localized: choice.localizedStringResource), choice.value.displayName)
+        }
+    }
+
+    func testTimerChoicesMatchAllDeviceDelaysAndTheirSpokenLabels() {
+        XCTAssertEqual(ACOffTimerDelay.allCases.map(\.rawValue), ACOffTimer.supportedDelays)
+        for delay in ACOffTimerDelay.allCases {
+            let (hours, minutes) = delay.rawValue.quotientAndRemainder(dividingBy: 60)
+            let label = (hours > 0 ? "\(hours)小时" : "") + (minutes > 0 ? "\(minutes)分钟" : "")
+            XCTAssertEqual(String(localized: delay.localizedStringResource), label)
+        }
+    }
+
+    func testComfortChoicesHaveExplicitOnAndOffPhrases() {
+        XCTAssertEqual(ACComfortAction.allCases.map { String(localized: $0.localizedStringResource) }, [
+            "开启睡眠模式", "关闭睡眠模式", "开启静音", "关闭静音", "开启强力模式", "关闭强力模式",
+        ])
     }
 
     @MainActor
@@ -72,6 +104,67 @@ final class ACShortcutTests: XCTestCase {
     }
 
     @MainActor
+    func testDeletedDeviceStopsTimerSetupAndCancellation() async throws {
+        let deleted = ACDeviceEntity(id: UUID(), name: "已删除", listPosition: nil)
+        let setup = SetACOffTimerIntent()
+        setup.device = deleted
+        setup.delay = .minutes90
+        let cancel = CancelACOffTimerIntent()
+        cancel.device = deleted
+        do {
+            _ = try await setup.perform()
+            XCTFail("Cannot schedule a timer for a deleted device")
+        } catch ACIntentError.removed {}
+        do {
+            _ = try await cancel.perform()
+            XCTFail("Cannot cancel a timer on a deleted device")
+        } catch ACIntentError.removed {}
+    }
+
+    @MainActor
+    func testTimerFailureUpdatesPanelButStillReportsTheReason() async throws {
+        let config = Self.device("卧室")
+        let viewModel = ACControlViewModel(config: config)
+        let writes = try ACSessionCenter.shared.coordinator(for: config)
+        let failures: [(BreezeError, ACIntentError)] = [
+            (.offTimerRequiresPower(observedState: Self.state(power: false)), .timerRequiresPower),
+            (.offTimerNotConfirmed(observedState: Self.state(power: true)), .timerNotConfirmed),
+        ]
+        for (failure, expected) in failures {
+            let before = writes.writeGeneration
+            let task = writes.scheduleWrite { _ in throw failure }
+            do {
+                _ = try await task.value
+                XCTFail("A rejected timer must not report success")
+            } catch let error as BreezeError {
+                XCTAssertEqual(ACIntentError(error), expected)
+            }
+            XCTAssertEqual(viewModel.state, failure.observedState)
+            XCTAssertFalse(writes.canApplyPoll(before))
+            XCTAssertTrue(writes.canApplyPoll(writes.writeGeneration))
+        }
+        XCTAssertEqual(ACIntentError(.invalidOffTimerDelay), .invalidDelay)
+        XCTAssertEqual(ACIntentError(.timeout), .unavailable)
+    }
+
+    @MainActor
+    func testOldTimerFailureCannotOverrideNewerWriteOrCancelTemperature() async throws {
+        let config = Self.device("卧室")
+        let viewModel = ACControlViewModel(config: config)
+        let writes = try ACSessionCenter.shared.coordinator(for: config)
+        let failed = writes.scheduleWrite { _ in
+            throw BreezeError.offTimerRequiresPower(observedState: Self.state(power: false))
+        }
+        let pending = writes.scheduleTemperature(25)
+        _ = await failed.result
+        XCTAssertNil(viewModel.state)
+        XCTAssertEqual(writes.pendingTemperature, 25)
+        pending.cancel()
+        _ = await pending.result
+        XCTAssertFalse(writes.isBusy)
+    }
+
+    @MainActor
     func testCancelledWriteDoesNotReachTransportOrApplyAnOldPoll() async throws {
         let transport = FailingTransport()
         let session = try BroadlinkACSession(name: "测试", host: "192.0.2.1", mac: Data(count: 6), transport: transport)
@@ -107,11 +200,7 @@ final class ACShortcutTests: XCTestCase {
         XCTAssertFalse(task.isCancelled)
         XCTAssertTrue(viewModel.hasPendingTemperatureWrite)
         let temperatureGeneration = writes.temperatureGeneration
-        let otherWrite = writes.scheduleWrite { _ in
-            ACState(temperature: 23, vertical: 0, horizontal: 0, fanSpeed: 0, mode: 0, power: true,
-                    sleep: false, display: false, health: false, clean: false, turbo: false, mute: false,
-                    mildew: false, ifeel: false)
-        }
+        let otherWrite = writes.scheduleWrite { _ in Self.state(power: true) }
         XCTAssertTrue(viewModel.isWriting)
         let state = try await otherWrite.value
         XCTAssertEqual(viewModel.state, state)

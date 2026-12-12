@@ -9,3 +9,17 @@
 "Check ${device} with ${applicationName}" = "用${applicationName}查询${device}状态";
 "Check the room temperature with ${applicationName}" = "用${applicationName}查询室温";
 "Check the room temperature for ${device} with ${applicationName}" = "用${applicationName}查询${device}的室温";
+"Change the air conditioner mode with ${applicationName}" = "用${applicationName}设置空调模式";
+"Change the mode of ${device} with ${applicationName}" = "用${applicationName}设置${device}的模式";
+"Switch the air conditioner to ${mode} mode with ${applicationName}" = "用${applicationName}把空调切换到${mode}模式";
+"Adjust the air conditioner fan speed with ${applicationName}" = "用${applicationName}调节空调风速";
+"Adjust the fan speed of ${device} with ${applicationName}" = "用${applicationName}调节${device}的风速";
+"Set the air conditioner fan speed to ${speed} with ${applicationName}" = "用${applicationName}把空调风速调到${speed}";
+"Set the air conditioner off timer with ${applicationName}" = "用${applicationName}设置空调延时关机";
+"Set the off timer for ${device} with ${applicationName}" = "用${applicationName}设置${device}的延时关机";
+"Turn off the air conditioner in ${delay} with ${applicationName}" = "用${applicationName}让空调${delay}后关机";
+"Cancel the air conditioner off timer with ${applicationName}" = "用${applicationName}取消空调延时关机";
+"Cancel the off timer for ${device} with ${applicationName}" = "用${applicationName}取消${device}的延时关机";
+"Adjust air conditioner comfort settings with ${applicationName}" = "用${applicationName}设置空调舒适功能";
+"Adjust comfort settings for ${device} with ${applicationName}" = "用${applicationName}设置${device}的舒适功能";
+"Apply ${action} to the air conditioner with ${applicationName}" = "用${applicationName}让空调${action}";

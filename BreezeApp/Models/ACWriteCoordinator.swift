@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class ACWriteCoordinator {
     let session: BroadlinkACSession
-    let didWrite = PassthroughSubject<ACState, Never>()
+    let didReceiveState = PassthroughSubject<ACState, Never>()
 
     private(set) var writeGeneration: UInt64 = 0
     private(set) var temperatureGeneration: UInt64 = 0
@@ -60,17 +60,26 @@ final class ACWriteCoordinator {
     func scheduleWrite(_ action: @escaping @Sendable (BroadlinkACSession) async throws -> ACState) -> Task<ACState, Error> {
         // 在返回调用方之前标记写入，不能让已在途的轮询抢先写回。
         writeGeneration &+= 1
+        let generation = writeGeneration
         activeWriteCount += 1
         return Task {
             defer { activeWriteCount -= 1 }
             try Task.checkCancellation()
-            return try await send(action)
+            do {
+                return try await send(action)
+            } catch let error as BreezeError {
+                // 定时未生效也可能读到新状态。同步到面板和列表，仍向发起方报告失败。
+                if generation == writeGeneration, let observed = error.observedState {
+                    didReceiveState.send(observed)
+                }
+                throw error
+            }
         }
     }
 
     private func send(_ action: @Sendable (BroadlinkACSession) async throws -> ACState) async throws -> ACState {
         let updated = try await action(session)
-        didWrite.send(updated)
+        didReceiveState.send(updated)
         return updated
     }
 }

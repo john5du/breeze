@@ -259,14 +259,23 @@ final class BroadlinkACSessionTests: XCTestCase {
             XCTAssertEqual(error, .invalidOffTimerDelay)
         }
         XCTAssertTrue(transport.sent.isEmpty)
-        do {
-            _ = try await session.setOffTimer(minutes: 30)
-            XCTFail("expected powered-off error")
-        } catch let error as BreezeError {
-            XCTAssertEqual(error, .offTimerRequiresPower(observedState: poweredOff))
-            XCTAssertEqual(error.observedState, poweredOff)
+        for cancel in [false, true] {
+            do {
+                if cancel {
+                    _ = try await session.cancelOffTimer()
+                } else {
+                    _ = try await session.setOffTimer(minutes: 30)
+                }
+                XCTFail("expected powered-off error")
+            } catch let error as BreezeError {
+                XCTAssertEqual(error, .offTimerRequiresPower(observedState: poweredOff))
+                XCTAssertEqual(error.observedState, poweredOff)
+            }
         }
-        XCTAssertEqual(transport.sent.count, 2)
+        XCTAssertEqual(transport.sent.count, 3)
+        for packet in transport.sent.dropFirst() {
+            XCTAssertEqual(try decryptPayload(packet, key: sessionKey), Broadlink.getACStates)
+        }
     }
 
     func testOffTimerRequiresReadbackAfterAcknowledgment() async throws {
@@ -296,6 +305,78 @@ final class BroadlinkACSessionTests: XCTestCase {
         let observed = await session.state
         XCTAssertEqual(observed, readback)
         XCTAssertEqual(transport.sent.count, 4)
+    }
+
+    private func checkControl(
+        from current: ACState, to expected: ACState,
+        perform: (BroadlinkACSession) async throws -> ACState
+    ) async throws {
+        let transport = ScriptedTransport { packet in
+            if commandByte(packet) == Broadlink.commandAuth { return try self.authResponse() }
+            if try decryptPayload(packet, key: self.sessionKey) == Broadlink.getACStates {
+                return try self.statusResponse(current)
+            }
+            return try self.controlAck()
+        }
+        let session = try BroadlinkACSession(
+            name: "room", host: "10.0.0.8", mac: requireHex("b4430da741af"), transport: transport
+        )
+        let updated = try await perform(session)
+        XCTAssertEqual(updated, expected)
+        let sent = transport.sent
+        XCTAssertEqual(sent.map(commandByte), [Broadlink.commandAuth, Broadlink.commandAC, Broadlink.commandAC])
+        XCTAssertEqual(try sent.dropFirst().map { try decryptPayload($0, key: sessionKey) },
+                       [Broadlink.getACStates, expected.controlPlaintext()])
+    }
+
+    func testModeAndSleepPreservePowerTimerAndOtherSettings() async throws {
+        var current = sampleState(temperature: 25.5, power: false, mute: true)
+        current.offTimer = try ACOffTimer(delayMinutes: 90)
+        for mode in [ACMode.cooling, .heating, .dry, .fan, .auto] {
+            var expected = current
+            expected.mode = mode.rawValue
+            try await checkControl(from: current, to: expected) { try await $0.setMode(mode) }
+        }
+        for on in [true, false] {
+            current.sleep = !on
+            var expected = current
+            expected.sleep = on
+            try await checkControl(from: current, to: expected) { try await $0.setSleep(on) }
+        }
+    }
+
+    func testFanSpeedClearsSpecialSpeedsAndPreservesTimer() async throws {
+        for turbo in [true, false] {
+            var current = sampleState(fanSpeed: FanSpeed.none.rawValue, sleep: true, turbo: turbo, mute: !turbo)
+            current.offTimer = try ACOffTimer(delayMinutes: 1410)
+            for speed in [FanSpeed.auto, .low, .medium, .high] {
+                var expected = current
+                expected.fanSpeed = speed.rawValue
+                expected.turbo = false
+                expected.mute = false
+                try await checkControl(from: current, to: expected) { try await $0.setFanSpeed(speed) }
+            }
+        }
+    }
+
+    func testExplicitMuteAndTurboClearTheOtherSettingAndFanEvenWhenDisabling() async throws {
+        let current = sampleState(fanSpeed: FanSpeed.high.rawValue, sleep: true)
+        var expected = current
+        expected.fanSpeed = FanSpeed.none.rawValue
+        for on in [true, false] {
+            var before = current
+            before.turbo = on
+            before.mute = !on
+            var muted = expected
+            muted.mute = on
+            try await checkControl(from: before, to: muted) { try await $0.setMute(on) }
+
+            before.turbo = !on
+            before.mute = on
+            var boosted = expected
+            boosted.turbo = on
+            try await checkControl(from: before, to: boosted) { try await $0.setTurbo(on) }
+        }
     }
 
     func testTurboClearsMuteAndFanThenMuteClearsTurbo() async throws {

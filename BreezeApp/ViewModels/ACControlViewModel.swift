@@ -26,7 +26,7 @@ final class ACControlViewModel {
         self.config = config
         self.writes = try? ACSessionCenter.shared.coordinator(for: config)
         if let writes {
-            writeSubscription = writes.didWrite.sink { [weak self] updated in
+            writeSubscription = writes.didReceiveState.sink { [weak self] updated in
                 self?.applyWriteState(updated)
                 self?.errorMessage = nil
             }
@@ -216,9 +216,6 @@ final class ACControlViewModel {
                 return
             } catch {
                 guard writes.writeGeneration == generation else { return }
-                if let observedState = (error as? BreezeError)?.observedState {
-                    self?.applyWriteState(observedState)
-                }
                 self?.errorMessage = BreezeErrorFormatter.describe(error)
             }
         }
@@ -416,7 +413,7 @@ final class DeviceListViewModel {
         }
 
         if writeSubscriptions[device.id] == nil {
-            writeSubscriptions[device.id] = writes.didWrite.sink { [weak self] updated in
+            writeSubscriptions[device.id] = writes.didReceiveState.sink { [weak self] updated in
                 self?.writeStatus(deviceID: device.id, generation: generation, signature: signature) { current in
                     current.state = updated
                     current.isLoading = false

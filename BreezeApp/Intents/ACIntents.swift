@@ -4,6 +4,16 @@ import Foundation
 
 enum ACIntentError: Error, CustomLocalizedStringResourceConvertible {
     case noDevices, removed, unavailable, noAmbient
+    case invalidDelay, timerRequiresPower, timerNotConfirmed
+
+    init(_ error: BreezeError) {
+        switch error {
+        case .invalidOffTimerDelay: self = .invalidDelay
+        case .offTimerRequiresPower: self = .timerRequiresPower
+        case .offTimerNotConfirmed: self = .timerNotConfirmed
+        default: self = .unavailable
+        }
+    }
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -11,11 +21,19 @@ enum ACIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .removed: "这台空调已删除或配置无效，请在快捷指令中重新选择。"
         case .unavailable: "未能确认空调的响应。请检查手机和空调是否在同一局域网，并允许 Breeze 访问本地网络。"
         case .noAmbient: "空调暂时没有提供室温。"
+        case .invalidDelay: "请选择 30 分钟到 23 小时 30 分钟之间的时长，每半小时一档。"
+        case .timerRequiresPower: "空调已关机。请先开机，再设置或取消延时关机。"
+        case .timerNotConfirmed: "空调未确认这次延时关机操作。请在 Breeze 中查看当前设置。"
         }
     }
 }
 
 extension IntentParameter where Value == ACDeviceEntity? {
+    @MainActor
+    func control(_ operation: @escaping @Sendable (BroadlinkACSession) async throws -> ACState) async throws -> String {
+        try await write { $0.scheduleWrite(operation) }.name
+    }
+
     @MainActor
     fileprivate func write(
         _ schedule: (ACWriteCoordinator) -> Task<ACState, Error>
@@ -41,6 +59,8 @@ extension IntentParameter where Value == ACDeviceEntity? {
             throw CancellationError()
         } catch let error as ACIntentError {
             throw error
+        } catch let error as BreezeError {
+            throw ACIntentError(error)
         } catch {
             // 不向系统暴露底层网络地址，也不把超时误判为权限被拒。
             throw ACIntentError.unavailable
@@ -56,9 +76,7 @@ struct TurnOnACIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let (name, _) = try await $device.write { writes in
-            writes.scheduleWrite { try await $0.setPower(true) }
-        }
+        let name = try await $device.control { try await $0.setPower(true) }
         return .result(dialog: "已向\(name)发送开机指令。")
     }
 }
@@ -71,9 +89,7 @@ struct TurnOffACIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let (name, _) = try await $device.write { writes in
-            writes.scheduleWrite { try await $0.setPower(false) }
-        }
+        let name = try await $device.control { try await $0.setPower(false) }
         return .result(dialog: "已向\(name)发送关机指令。")
     }
 }
