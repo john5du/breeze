@@ -5,6 +5,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class DeviceStore {
+    static let shared = DeviceStore()
+
     private static let storageKey = "breeze.saved_devices.v1"
 
     private let defaults: UserDefaults
@@ -64,6 +66,7 @@ final class DeviceStore {
         do {
             let data = try JSONEncoder().encode(devices)
             defaults.set(data, forKey: Self.storageKey)
+            BreezeShortcuts.updateAppShortcutParameters()
         } catch {
             // 持久化编码失败时忽略，避免阻塞主线程 UI。
         }

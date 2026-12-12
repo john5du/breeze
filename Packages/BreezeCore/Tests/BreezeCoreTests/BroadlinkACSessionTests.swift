@@ -175,6 +175,42 @@ final class BroadlinkACSessionTests: XCTestCase {
         XCTAssertEqual(control[20] & 0x40, 0x40) // 定时启用
     }
 
+    func testSetPowerClearsTimerOnlyWhenSwitchingAndTemperatureDoesNotTurnOn() async throws {
+        for on in [true, false] {
+            var timed = sampleState(temperature: 25.5, power: on)
+            timed.offTimer = try ACOffTimer(delayMinutes: 90)
+            let current = timed
+            let transport = ScriptedTransport { packet in
+                if commandByte(packet) == Broadlink.commandAuth { return try self.authResponse() }
+                if try decryptPayload(packet, key: self.sessionKey) == Broadlink.getACStates {
+                    return try self.statusResponse(current)
+                }
+                return try self.controlAck()
+            }
+            let session = try BroadlinkACSession(
+                name: "room", host: "10.0.0.8", mac: requireHex("b4430da741af"), transport: transport
+            )
+            let unchanged = try await session.setPower(on)
+            let adjusted = try await session.setTemperature(26.5)
+            let switched = try await session.setPower(!on)
+
+            var expectedTemperature = current
+            expectedTemperature.temperature = 26.5
+            var expectedPower = current
+            expectedPower.power = !on
+            expectedPower.offTimer.isEnabled = false
+            XCTAssertEqual(unchanged, current)
+            XCTAssertEqual(adjusted, expectedTemperature)
+            XCTAssertEqual(switched, expectedPower)
+            let packets = transport.sent
+            XCTAssertEqual(packets.count, 7)
+            for (index, expected) in [current, expectedTemperature, expectedPower].enumerated() {
+                XCTAssertEqual(try decryptPayload(packets[index * 2 + 1], key: sessionKey), Broadlink.getACStates)
+                XCTAssertEqual(try decryptPayload(packets[index * 2 + 2], key: sessionKey), expected.controlPlaintext())
+            }
+        }
+    }
+
     func testSetAndCancelOffTimerReadBackDeviceState() async throws {
         let initial = sampleState(turbo: true)
         var timed = initial

@@ -7,20 +7,30 @@ import Foundation
 final class ACSessionCenter {
     static let shared = ACSessionCenter()
 
-    private var sessions: [String: BroadlinkACSession] = [:]
+    private var coordinators: [String: ACWriteCoordinator] = [:]
+
+    func coordinator(for device: ACDeviceConfig) throws -> ACWriteCoordinator {
+        guard let mac = device.macData else { throw BreezeError.invalidMAC }
+        return try coordinator(name: device.name, host: device.host, mac: mac, port: device.port)
+    }
 
     func session(name: String, host: String, mac: Data, port: UInt16) throws -> BroadlinkACSession {
+        try coordinator(name: name, host: host, mac: mac, port: port).session
+    }
+
+    private func coordinator(name: String, host: String, mac: Data, port: UInt16) throws -> ACWriteCoordinator {
         let key = Self.cacheKey(host: host, port: port, mac: mac)
-        if let existing = sessions[key] {
+        if let existing = coordinators[key] {
             return existing
         }
-        let created = try BroadlinkACSession(
+        let session = try BroadlinkACSession(
             name: name,
             host: host.trimmingCharacters(in: .whitespacesAndNewlines),
             mac: mac,
             port: port
         )
-        sessions[key] = created
+        let created = ACWriteCoordinator(session: session)
+        coordinators[key] = created
         return created
     }
 

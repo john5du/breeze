@@ -1,0 +1,11 @@
+"Turn on the air conditioner with ${applicationName}" = "用${applicationName}打开空调";
+"Turn on ${device} with ${applicationName}" = "用${applicationName}打开${device}";
+"Turn off the air conditioner with ${applicationName}" = "用${applicationName}关闭空调";
+"Turn off ${device} with ${applicationName}" = "用${applicationName}关闭${device}";
+"Adjust the air conditioner with ${applicationName}" = "用${applicationName}调节空调温度";
+"Adjust the temperature of ${device} with ${applicationName}" = "用${applicationName}调节${device}温度";
+"Set the air conditioner to ${temperature} with ${applicationName}" = "用${applicationName}把空调调到${temperature}";
+"Check the air conditioner with ${applicationName}" = "用${applicationName}查询空调状态";
+"Check ${device} with ${applicationName}" = "用${applicationName}查询${device}状态";
+"Check the room temperature with ${applicationName}" = "用${applicationName}查询室温";
+"Check the room temperature for ${device} with ${applicationName}" = "用${applicationName}查询${device}的室温";

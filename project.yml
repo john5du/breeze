@@ -33,6 +33,18 @@ targets:
       - package: BreezeCore
         product: BreezeCore
 
+  BreezeAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [BreezeAppTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.breeze.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.9"
+    dependencies:
+      - target: Breeze
+
 schemes:
   Breeze:
     build:
@@ -40,3 +52,5 @@ schemes:
         Breeze: all
     run:
       config: Debug
+    test:
+      targets: [BreezeAppTests]

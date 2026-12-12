@@ -1,4 +1,5 @@
 import BreezeCore
+import Combine
 import Foundation
 import Observation
 
@@ -6,47 +7,38 @@ import Observation
 @Observable
 final class ACControlViewModel {
     static let temperatureStep = 0.5
-    static let temperatureDebounce: Duration = .milliseconds(400)
     static let pollInterval: Duration = .seconds(5)
 
     let config: ACDeviceConfig
 
     private(set) var state: ACState?
     private(set) var ambientTemperature: UInt8?
-    private(set) var displayedTemperature: Double = 24.0
-    private(set) var isWriting = false
-    private(set) var hasPendingTemperatureWrite = false
     private(set) var errorMessage: String?
     private(set) var lastUpdated: Date?
 
-    private let session: BroadlinkACSession?
+    private let writes: ACWriteCoordinator?
+    private var writeSubscription: AnyCancellable?
+    private var scheduledTemperatureGeneration: UInt64?
     private var activeRefreshCount = 0
-    private var activeWriteCount = 0
-    /// 调温和其他控制都会增加。已经发出的轮询用它丢掉过期结果。
-    private var writeGeneration: UInt64 = 0
-    /// 只有调温增加。其他控制不能动它，否则防抖标志清不掉，轮询会一直停。
-    private var temperatureGeneration: UInt64 = 0
-    private var temperatureDebounceTask: Task<Void, Never>?
     private var pollingTask: Task<Void, Never>?
 
     init(config: ACDeviceConfig) {
         self.config = config
-        if let macData = config.macData {
-            self.session = try? ACSessionCenter.shared.session(
-                name: config.name,
-                host: config.host,
-                mac: macData,
-                port: config.port
-            )
+        self.writes = try? ACSessionCenter.shared.coordinator(for: config)
+        if let writes {
+            writeSubscription = writes.didWrite.sink { [weak self] updated in
+                self?.applyWriteState(updated)
+                self?.errorMessage = nil
+            }
         } else {
-            self.session = nil
-            self.errorMessage = BreezeErrorFormatter.describe(BreezeError.invalidMAC)
+            errorMessage = BreezeErrorFormatter.describe(BreezeError.invalidMAC)
         }
     }
 
-    var isWriteInFlight: Bool {
-        activeWriteCount > 0 || hasPendingTemperatureWrite
-    }
+    var displayedTemperature: Double { writes?.pendingTemperature ?? state?.temperature ?? 24.0 }
+    var hasPendingTemperatureWrite: Bool { writes?.pendingTemperature != nil }
+    var isWriting: Bool { writes?.isWriting == true }
+    var isWriteInFlight: Bool { writes?.isBusy == true }
 
     var isRefreshing: Bool {
         activeRefreshCount > 0
@@ -99,10 +91,9 @@ final class ACControlViewModel {
 
     func stopPolling() {
         pausePolling()
-        if let temperatureDebounceTask {
-            temperatureDebounceTask.cancel()
-            self.temperatureDebounceTask = nil
-            hasPendingTemperatureWrite = false
+        if let scheduledTemperatureGeneration {
+            writes?.cancelDebounce(generation: scheduledTemperatureGeneration)
+            self.scheduledTemperatureGeneration = nil
         }
     }
 
@@ -113,14 +104,21 @@ final class ACControlViewModel {
     }
 
     func adjustTemperature(by delta: Double) {
-        let base = hasPendingTemperatureWrite ? displayedTemperature : (state?.temperature ?? displayedTemperature)
-        let clamped = min(
-            max(base + delta, ACState.temperatureMin),
-            ACState.temperatureMax
-        )
-        let rounded = (clamped * 2).rounded() / 2
-        displayedTemperature = rounded
-        scheduleTemperatureWrite(rounded)
+        guard let writes else { return }
+        let clamped = min(max(displayedTemperature + delta, ACState.temperatureMin), ACState.temperatureMax)
+        let task = writes.scheduleTemperature((clamped * 2).rounded() / 2)
+        let generation = writes.temperatureGeneration
+        scheduledTemperatureGeneration = generation
+        Task { [weak self] in
+            do {
+                _ = try await task.value
+            } catch is CancellationError {
+                return
+            } catch {
+                guard generation == writes.temperatureGeneration else { return }
+                self?.errorMessage = BreezeErrorFormatter.describe(error)
+            }
+        }
     }
 
     func setPower(_ on: Bool) {
@@ -207,110 +205,34 @@ final class ACControlViewModel {
         }
     }
 
-    private func scheduleTemperatureWrite(_ target: Double) {
-        temperatureDebounceTask?.cancel()
-        temperatureGeneration &+= 1
-        writeGeneration &+= 1
-        hasPendingTemperatureWrite = true
-        let scheduledTemperatureGeneration = temperatureGeneration
-
-        temperatureDebounceTask = Task { [weak self] in
-            do {
-                try await Task.sleep(for: Self.temperatureDebounce)
-            } catch {
-                return
-            }
-            guard let self, !Task.isCancelled else { return }
-            await self.commitTemperature(
-                target,
-                temperatureGeneration: scheduledTemperatureGeneration
-            )
-        }
-    }
-
-    private func commitTemperature(
-        _ target: Double,
-        temperatureGeneration scheduledTemperatureGeneration: UInt64
-    ) async {
-        guard temperatureGeneration == scheduledTemperatureGeneration else { return }
-        // 防抖已经结束。离开页面时让已开始的写入完成。
-        temperatureDebounceTask = nil
-        guard let session else {
-            hasPendingTemperatureWrite = false
-            return
-        }
-        activeWriteCount += 1
-        isWriting = true
-        defer {
-            activeWriteCount -= 1
-            // 期间如果又调了一次温度，不能把新的防抖标志清掉。
-            // 其他控制只增加 writeGeneration，不会拦这里。
-            if temperatureGeneration == scheduledTemperatureGeneration {
-                hasPendingTemperatureWrite = false
-            }
-            isWriting = activeWriteCount > 0
-        }
-
-        do {
-            let updated = try await session.setTemperature(target)
-            guard temperatureGeneration == scheduledTemperatureGeneration else { return }
-            state = updated
-            displayedTemperature = updated.temperature
-            errorMessage = nil
-            lastUpdated = Date()
-        } catch {
-            guard temperatureGeneration == scheduledTemperatureGeneration else { return }
-            errorMessage = BreezeErrorFormatter.describe(error)
-            if let current = state {
-                displayedTemperature = current.temperature
-            }
-        }
-    }
-
     private func performWrite(_ action: @escaping @Sendable (BroadlinkACSession) async throws -> ACState) {
-        guard let session else {
-            errorMessage = BreezeErrorFormatter.describe(BreezeError.invalidMAC)
-            return
-        }
-        writeGeneration &+= 1
-        let generation = writeGeneration
-
+        guard let writes else { return }
+        let task = writes.scheduleWrite(action)
+        let generation = writes.writeGeneration
         Task { [weak self] in
-            guard let self else { return }
-            self.activeWriteCount += 1
-            self.isWriting = true
-            defer {
-                self.activeWriteCount -= 1
-                self.isWriting = self.activeWriteCount > 0
-            }
-
             do {
-                let updated = try await action(session)
-                self.applyWriteState(updated)
-                self.errorMessage = nil
+                _ = try await task.value
+            } catch is CancellationError {
+                return
             } catch {
-                guard self.writeGeneration == generation else { return }
+                guard writes.writeGeneration == generation else { return }
                 if let observedState = (error as? BreezeError)?.observedState {
-                    self.applyWriteState(observedState)
+                    self?.applyWriteState(observedState)
                 }
-                self.errorMessage = BreezeErrorFormatter.describe(error)
+                self?.errorMessage = BreezeErrorFormatter.describe(error)
             }
         }
     }
 
     private func applyWriteState(_ updated: ACState) {
         state = updated
-        if !hasPendingTemperatureWrite {
-            displayedTemperature = updated.temperature
-        }
         lastUpdated = Date()
     }
 
     private func pollOnce(showSpinner: Bool) async {
-        guard let session else { return }
-        guard !isWriteInFlight else { return }
-
-        let generationBeforePoll = writeGeneration
+        guard let writes, !writes.isBusy else { return }
+        let session = writes.session
+        let generationBeforePoll = writes.writeGeneration
         if showSpinner {
             activeRefreshCount += 1
         }
@@ -322,6 +244,7 @@ final class ACControlViewModel {
 
         do {
             let fetchedState = try await session.refreshState()
+            guard writes.canApplyPoll(generationBeforePoll) else { return }
             let fetchedAmbient: UInt8?
             do {
                 fetchedAmbient = try await session.refreshAmbient()
@@ -333,14 +256,8 @@ final class ACControlViewModel {
 
             // 若轮询期间有新的写入请求发出，丢弃旧轮询结果，防止界面回弹。
             // 离开页面时的取消也要丢掉，不能当成设备错误显示。
-            guard !Task.isCancelled,
-                  generationBeforePoll == writeGeneration,
-                  !isWriteInFlight
-            else {
-                return
-            }
+            guard writes.canApplyPoll(generationBeforePoll) else { return }
             state = fetchedState
-            displayedTemperature = fetchedState.temperature
             if let ambient = fetchedAmbient {
                 ambientTemperature = ambient
             }
@@ -349,9 +266,7 @@ final class ACControlViewModel {
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled, generationBeforePoll == writeGeneration, !isWriteInFlight else {
-                return
-            }
+            guard writes.canApplyPoll(generationBeforePoll) else { return }
             errorMessage = BreezeErrorFormatter.describe(error)
         }
     }
@@ -378,6 +293,7 @@ final class DeviceListViewModel {
     private var pollGeneration: UInt64 = 0
     /// 下拉刷新按设备复用在途查询，已完成的设备会重新查询。
     private var devicePolls: [UUID: Task<Void, Never>] = [:]
+    private var writeSubscriptions: [UUID: AnyCancellable] = [:]
 
     func status(for deviceID: UUID) -> DeviceRowStatus? {
         statuses[deviceID]
@@ -420,6 +336,7 @@ final class DeviceListViewModel {
             task.cancel()
         }
         devicePolls.removeAll()
+        writeSubscriptions.removeAll()
         clearLoading()
     }
 
@@ -490,14 +407,7 @@ final class DeviceListViewModel {
     ) async {
         let signature = Self.endpointSignature(for: device)
         guard generation == pollGeneration else { return }
-        guard let macData = device.macData,
-              let session = try? ACSessionCenter.shared.session(
-                  name: device.name,
-                  host: device.host,
-                  mac: macData,
-                  port: device.port
-              )
-        else {
+        guard let writes = try? ACSessionCenter.shared.coordinator(for: device) else {
             writeStatus(deviceID: device.id, generation: generation, signature: signature) { current in
                 current.isLoading = false
                 current.hasError = true
@@ -505,10 +415,27 @@ final class DeviceListViewModel {
             return
         }
 
+        if writeSubscriptions[device.id] == nil {
+            writeSubscriptions[device.id] = writes.didWrite.sink { [weak self] updated in
+                self?.writeStatus(deviceID: device.id, generation: generation, signature: signature) { current in
+                    current.state = updated
+                    current.isLoading = false
+                    current.hasError = false
+                }
+            }
+        }
+        guard !writes.isBusy else { return }
+        let session = writes.session
+        let beforePoll = writes.writeGeneration
+        defer {
+            if !writes.canApplyPoll(beforePoll) {
+                writeStatus(deviceID: device.id, generation: generation, signature: signature) { $0.isLoading = false }
+            }
+        }
         if showLoading {
             let cachedState = await session.state
             let cachedAmbient = await session.ambientTemperature
-            guard generation == pollGeneration else { return }
+            guard generation == pollGeneration, writes.canApplyPoll(beforePoll) else { return }
             writeStatus(deviceID: device.id, generation: generation, signature: signature) { current in
                 if let cachedState {
                     current.state = cachedState
@@ -522,10 +449,11 @@ final class DeviceListViewModel {
 
         do {
             let fetchedState = try await session.refreshState()
+            guard generation == pollGeneration, writes.canApplyPoll(beforePoll) else { return }
             let fetchedAmbient = try await ambientIgnoringFailure(session)
-            guard generation == pollGeneration else { return }
+            guard generation == pollGeneration, writes.canApplyPoll(beforePoll) else { return }
             let cachedAmbient = await session.ambientTemperature
-            guard generation == pollGeneration else { return }
+            guard generation == pollGeneration, writes.canApplyPoll(beforePoll) else { return }
             let resolvedAmbient = fetchedAmbient ?? cachedAmbient
             writeStatus(deviceID: device.id, generation: generation, signature: signature) { current in
                 current.state = fetchedState
@@ -540,6 +468,7 @@ final class DeviceListViewModel {
                 current.isLoading = false
             }
         } catch {
+            guard writes.canApplyPoll(beforePoll) else { return }
             writeStatus(deviceID: device.id, generation: generation, signature: signature) { current in
                 current.isLoading = false
                 current.hasError = true
