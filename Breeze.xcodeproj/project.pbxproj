@@ -18,6 +18,7 @@
 		446C445F24A1B0402CFFFD95 /* ACDisplayLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B9AFD9C71B65A0914A75113 /* ACDisplayLabels.swift */; };
 		5274641E36A7450F6EF17735 /* ACDeviceConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5FD636E7CF96B2C4FF93CFF /* ACDeviceConfig.swift */; };
 		58438660803F445D4D0137B6 /* ACControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43F777A3C60EC8C5F00AC2FA /* ACControlView.swift */; };
+		5BE2CA112A92A8E8D1377ACD /* ACShortcutControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 073AA78381C3A9561E111B7B /* ACShortcutControl.swift */; };
 		5CF33DACCD0809654227535A /* ACWriteCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C5683E0D379214004E20F14 /* ACWriteCoordinator.swift */; };
 		5DF367F1AB02D73ED8C87B26 /* BreezeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61585295F2ACBAD0CD5A3414 /* BreezeApp.swift */; };
 		5FB7C85A3B3CF5D46C5EC069 /* ACControlIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C111413BEC07AF17D9F863 /* ACControlIntents.swift */; };
@@ -42,6 +43,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		073AA78381C3A9561E111B7B /* ACShortcutControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACShortcutControl.swift; sourceTree = "<group>"; };
 		1C5683E0D379214004E20F14 /* ACWriteCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACWriteCoordinator.swift; sourceTree = "<group>"; };
 		2065B76528A611A81505CA71 /* ACIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACIntents.swift; sourceTree = "<group>"; };
 		20EC013A56D0E65B601F1DF3 /* ACDeviceEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACDeviceEntity.swift; sourceTree = "<group>"; };
@@ -150,6 +152,7 @@
 				20EC013A56D0E65B601F1DF3 /* ACDeviceEntity.swift */,
 				2065B76528A611A81505CA71 /* ACIntents.swift */,
 				7B9F4CBA9629F57DB892F4FD /* ACOffTimerDelay.swift */,
+				073AA78381C3A9561E111B7B /* ACShortcutControl.swift */,
 				F9EC5819FC8AD10081840DB1 /* ACTemperature.swift */,
 				81E73E61E134946ACB8CB562 /* BreezeShortcuts.swift */,
 			);
@@ -284,6 +287,7 @@
 				16DEA51E4EF32A4AAE4E6124 /* ACIntents.swift in Sources */,
 				313CFFE6489E79B1C056445C /* ACOffTimerDelay.swift in Sources */,
 				172D31E95AEE748C99F39F7D /* ACSessionCenter.swift in Sources */,
+				5BE2CA112A92A8E8D1377ACD /* ACShortcutControl.swift in Sources */,
 				9AA046C367B4210F53734BC3 /* ACTemperature.swift in Sources */,
 				5CF33DACCD0809654227535A /* ACWriteCoordinator.swift in Sources */,
 				5DF367F1AB02D73ED8C87B26 /* BreezeApp.swift in Sources */,

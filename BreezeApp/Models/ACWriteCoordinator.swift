@@ -26,7 +26,7 @@ final class ACWriteCoordinator {
         !isBusy && generation == writeGeneration && !Task.isCancelled
     }
 
-    func scheduleTemperature(_ target: Double) -> Task<ACState, Error> {
+    func scheduleTemperature(_ target: Double, readBack: Bool = false) -> Task<ACState, Error> {
         debounceTask?.cancel()
         writeGeneration &+= 1
         temperatureGeneration &+= 1
@@ -46,7 +46,7 @@ final class ACWriteCoordinator {
             debounceTask = nil // 从这里开始，离开控制页不再撤销这次写入。
             activeWriteCount += 1
             defer { activeWriteCount -= 1 }
-            return try await send { try await $0.setTemperature(target) }
+            return try await send { try await $0.setTemperature(target, readBack: readBack) }
         }
         debounceTask = task
         return task

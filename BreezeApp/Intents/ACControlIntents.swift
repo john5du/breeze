@@ -29,10 +29,8 @@ struct SetACModeIntent: AppIntent {
     @Parameter(title: "运行模式", requestValueDialog: "要切换到哪种模式？") var mode: ACModeChoice
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let target = mode.value
-        let name = try await $device.control { try await $0.setMode(target) }
-        return .result(dialog: "已向\(name)发送切换到\(target.displayName)模式的指令。")
+    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
+        try await $device.control(.mode(mode.value))
     }
 }
 
@@ -66,10 +64,8 @@ struct SetACFanSpeedIntent: AppIntent {
     @Parameter(title: "风速", requestValueDialog: "要把风速调到哪一档？") var speed: ACFanSpeedChoice
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let target = speed.value
-        let name = try await $device.control { try await $0.setFanSpeed(target) }
-        return .result(dialog: "已向\(name)发送将风速设为\(target.displayName)的指令。")
+    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
+        try await $device.control(.fanSpeed(speed.value))
     }
 }
 
@@ -86,9 +82,17 @@ enum ACComfortAction: String, AppEnum {
 
     func apply(to session: BroadlinkACSession) async throws -> ACState {
         switch self {
-        case .sleepOn, .sleepOff: try await session.setSleep(self == .sleepOn)
-        case .muteOn, .muteOff: try await session.setMute(self == .muteOn)
-        case .turboOn, .turboOff: try await session.setTurbo(self == .turboOn)
+        case .sleepOn, .sleepOff: try await session.setSleep(self == .sleepOn, readBack: true)
+        case .muteOn, .muteOff: try await session.setMute(self == .muteOn, readBack: true)
+        case .turboOn, .turboOff: try await session.setTurbo(self == .turboOn, readBack: true)
+        }
+    }
+
+    func isConfirmed(by state: ACState) -> Bool {
+        switch self {
+        case .sleepOn, .sleepOff: state.sleep == (self == .sleepOn)
+        case .muteOn, .muteOff: state.mute == (self == .muteOn) && !state.turbo
+        case .turboOn, .turboOff: state.turbo == (self == .turboOn) && !state.mute
         }
     }
 }
@@ -102,10 +106,8 @@ struct SetACComfortIntent: AppIntent {
     @Parameter(title: "舒适功能", requestValueDialog: "要开启或关闭哪项功能？睡眠、静音还是强力？") var action: ACComfortAction
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let target = action
-        let name = try await $device.control { try await target.apply(to: $0) }
-        return .result(dialog: "已向\(name)发送\(target)指令。")
+    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
+        try await $device.control(.comfort(action))
     }
 }
 
@@ -118,10 +120,8 @@ struct SetACOffTimerIntent: AppIntent {
     @Parameter(title: "延时时长", requestValueDialog: "要让空调多久后关机？") var delay: ACOffTimerDelay
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let target = delay
-        let name = try await $device.control { try await $0.setOffTimer(minutes: target.rawValue) }
-        return .result(dialog: "\(name)已确认延时关机，设定时长为\(target)。")
+    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
+        try await $device.control(.offTimer(delay))
     }
 }
 
@@ -132,8 +132,7 @@ struct CancelACOffTimerIntent: AppIntent {
     @Parameter(title: "空调") var device: ACDeviceEntity?
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let name = try await $device.control { try await $0.cancelOffTimer() }
-        return .result(dialog: "\(name)已确认取消延时关机。")
+    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
+        try await $device.control(.cancelOffTimer)
     }
 }

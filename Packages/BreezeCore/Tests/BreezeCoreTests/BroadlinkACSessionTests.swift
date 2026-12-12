@@ -211,6 +211,102 @@ final class BroadlinkACSessionTests: XCTestCase {
         }
     }
 
+    func testReadBackReturnsActualStateInsteadOfAcknowledgedRequest() async throws {
+        let initial = sampleState(power: false)
+        let observed = sampleState(temperature: 25.5, mode: ACMode.heating.rawValue, power: false)
+        let operations: [(BroadlinkACSession) async throws -> ACState] = [
+            { try await $0.setPower(true, readBack: true) },
+            { try await $0.setTemperature(26, readBack: true) },
+            { try await $0.setMode(.dry, readBack: true) },
+            { try await $0.setFanSpeed(.medium, readBack: true) },
+            { try await $0.setSleep(true, readBack: true) },
+            { try await $0.setMute(true, readBack: true) },
+            { try await $0.setTurbo(true, readBack: true) },
+        ]
+        for operation in operations {
+            let script = CallScript()
+            let transport = ScriptedTransport { packet in
+                try script.respond(packet) {
+                    switch script.calls {
+                    case 1: return try self.authResponse()
+                    case 2: return try self.statusResponse(initial)
+                    case 3: return try self.controlAck()
+                    default: return try self.statusResponse(observed)
+                    }
+                }
+            }
+            let session = try BroadlinkACSession(
+                name: "room", host: "10.0.0.8", mac: requireHex("b4430da741af"), transport: transport
+            )
+            let result = try await operation(session)
+            let cached = await session.state
+            XCTAssertEqual(result, observed)
+            XCTAssertEqual(cached, observed)
+            XCTAssertEqual(transport.sent.count, 4)
+            let last = try XCTUnwrap(transport.sent.last)
+            XCTAssertEqual(try decryptPayload(last, key: sessionKey), Broadlink.getACStates)
+        }
+    }
+
+    func testFailedReadBackRetriesOnlyTheQueryAndDoesNotCacheTheRequest() async throws {
+        let initial = sampleState(power: false)
+        let script = CallScript()
+        let transport = ScriptedTransport { packet in
+            try script.respond(packet) {
+                if commandByte(packet) == Broadlink.commandAuth { return try self.authResponse() }
+                if script.calls == 2 { return try self.statusResponse(initial) }
+                if script.calls == 3 { return try self.controlAck() }
+                throw BreezeError.timeout
+            }
+        }
+        let session = try BroadlinkACSession(
+            name: "room", host: "10.0.0.8", mac: requireHex("b4430da741af"), transport: transport
+        )
+        do {
+            _ = try await session.setPower(true, readBack: true)
+            XCTFail("An ACK cannot substitute for the requested readback")
+        } catch BreezeError.timeout {}
+        let cached = await session.state
+        XCTAssertEqual(cached, initial)
+        let retries = transport.sent.dropFirst(3)
+        XCTAssertEqual(retries.filter { commandByte($0) == Broadlink.commandAuth }.count, 1)
+        let queries = retries.filter { commandByte($0) == Broadlink.commandAC }
+        XCTAssertEqual(queries.count, 2 * (BroadlinkACSession.timeoutRetries + 1))
+        for packet in queries {
+            XCTAssertEqual(try decryptPayload(packet, key: sessionKey), Broadlink.getACStates)
+        }
+    }
+
+    func testConfirmationPrecedesQueuedSessionReset() async throws {
+        let transport = HoldingTransport(holdEntry: 3) { packet in
+            if commandByte(packet) == Broadlink.commandAuth { return try self.authResponse() }
+            if try decryptPayload(packet, key: self.sessionKey) == Broadlink.getACStates {
+                return try self.statusResponse(sampleState())
+            }
+            return try self.controlAck()
+        }
+        let session = try BroadlinkACSession(
+            name: "room", host: "10.0.0.8", mac: requireHex("b4430da741af"), transport: transport
+        )
+        let write = Task { try await session.setPower(true, readBack: true) }
+        await transport.waitUntilHolding()
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        func reset(_ session: isolated BroadlinkACSession) async {
+            signal.yield(())
+            await session.invalidateAuthentication()
+        }
+        let resetTask = Task { await reset(session) }
+        var starts = started.makeAsyncIterator()
+        _ = await starts.next()
+        signal.finish()
+        transport.releaseHold()
+        _ = try await write.value
+        await resetTask.value
+        let authenticated = await session.isAuthenticated
+        XCTAssertFalse(authenticated)
+        XCTAssertEqual(transport.sent.map(commandByte), [Broadlink.commandAuth] + Array(repeating: Broadlink.commandAC, count: 3))
+    }
+
     func testSetAndCancelOffTimerReadBackDeviceState() async throws {
         let initial = sampleState(turbo: true)
         var timed = initial

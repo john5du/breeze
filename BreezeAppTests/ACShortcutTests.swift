@@ -46,6 +46,85 @@ final class ACShortcutTests: XCTestCase {
         ])
     }
 
+    func testPowerReturnsSpokenTextFromActualModeAndTemperature() throws {
+        var state = Self.state(power: true)
+        state.mode = ACMode.cooling.rawValue
+        state.temperature = 26.5
+        let on = try ACShortcutControl.power(true).result(name: "卧室空调", observed: state)
+        XCTAssertNotNil(on.dialog)
+        XCTAssertEqual(on.value, "已为你打开卧室空调，制冷模式，设定温度为\(state.temperature.formatted())摄氏度。")
+
+        state.mode = 3 // §7.2 未命名的模式，不猜测名称。
+        let unknown = try ACShortcutControl.power(true).result(name: "客厅", observed: state)
+        XCTAssertEqual(unknown.value, "已为你打开客厅，设定温度为\(state.temperature.formatted())摄氏度。")
+        state.power = false
+        let off = try ACShortcutControl.power(false).result(name: "卧室空调", observed: state)
+        XCTAssertEqual(off.value, "卧室空调已关闭。")
+    }
+
+    func testConfirmedSettingsReturnReusableTextAndDoNotImplyPowerOn() throws {
+        var state = Self.state(power: false)
+        let adjusted = try ACShortcutControl.temperature(23).result(name: "卧室空调", observed: state)
+        XCTAssertEqual(adjusted.value, "卧室空调的设定温度已调至23度，空调目前处于关机状态。")
+
+        state.power = true
+        state.mode = ACMode.heating.rawValue
+        state.fanSpeed = FanSpeed.low.rawValue
+        let settings: [(ACShortcutControl, String)] = [
+            (.mode(.heating), "卧室空调已切换到制热模式。"),
+            (.fanSpeed(.low), "卧室空调的风速已设为低风。"),
+            (.cancelOffTimer, "卧室空调的延时关机已取消。"),
+        ]
+        for (command, expected) in settings {
+            let result = try command.result(name: "卧室空调", observed: state)
+            XCTAssertNotNil(result.dialog)
+            XCTAssertEqual(result.value, expected)
+        }
+
+        // PROTOCOL.md §8.5 实机向量中的状态块，延时 30 分钟。
+        let inner = try XCTUnwrap(Data(hex: "BB 00 06 80 00 00 0F 00 01 01 87 20 0F 60 1E 40 00 00 60 00 00 00 00"))
+        let timed = try ACState(inner: inner)
+        let timer = try ACShortcutControl.offTimer(.minutes30).result(name: "卧室空调", observed: timed)
+        XCTAssertEqual(timer.value, "卧室空调已设为30分钟后关机。")
+    }
+
+    func testReadbackMismatchThrowsInsteadOfReturningSuccessText() {
+        var state = Self.state(power: false)
+        state.mode = ACMode.cooling.rawValue
+        state.fanSpeed = FanSpeed.high.rawValue
+        state.mute = true
+        let commands: [ACShortcutControl] = [
+            .power(true), .temperature(26), .mode(.heating), .fanSpeed(.low), .fanSpeed(.high),
+            .comfort(.sleepOn), .comfort(.muteOff), .comfort(.turboOn),
+        ]
+        for command in commands {
+            XCTAssertThrowsError(try command.result(name: "卧室空调", observed: state)) { error in
+                guard case ACIntentError.unexpectedState(let detail) = error else {
+                    return XCTFail("Expected a state mismatch, got \(error)")
+                }
+                XCTAssertTrue(detail.contains("卧室空调"))
+            }
+        }
+    }
+
+    func testComfortFeedbackChecksBothDirectionsAndMutualExclusion() throws {
+        for action in ACComfortAction.allCases {
+            var state = Self.state(power: true)
+            state.sleep = action == .sleepOn
+            state.mute = action == .muteOn
+            state.turbo = action == .turboOn
+            let command = ACShortcutControl.comfort(action)
+            let result = try command.result(name: "书房空调", observed: state)
+            XCTAssertEqual(result.value, "书房空调已\(String(localized: action.localizedStringResource))。")
+            switch action {
+            case .sleepOn, .sleepOff: state.sleep.toggle()
+            case .muteOn, .muteOff: state.turbo = true
+            case .turboOn, .turboOff: state.mute = true
+            }
+            XCTAssertThrowsError(try command.result(name: "书房空调", observed: state))
+        }
+    }
+
     @MainActor
     func testEmptyListAndOnlyValidDevice() async throws {
         let intent = TurnOnACIntent()
@@ -137,14 +216,14 @@ final class ACShortcutTests: XCTestCase {
                 _ = try await task.value
                 XCTFail("A rejected timer must not report success")
             } catch let error as BreezeError {
-                XCTAssertEqual(ACIntentError(error), expected)
+                XCTAssertEqual(ACIntentError(error, name: config.name), expected)
             }
             XCTAssertEqual(viewModel.state, failure.observedState)
             XCTAssertFalse(writes.canApplyPoll(before))
             XCTAssertTrue(writes.canApplyPoll(writes.writeGeneration))
         }
-        XCTAssertEqual(ACIntentError(.invalidOffTimerDelay), .invalidDelay)
-        XCTAssertEqual(ACIntentError(.timeout), .unavailable)
+        XCTAssertEqual(ACIntentError(.invalidOffTimerDelay, name: config.name), .invalidDelay)
+        XCTAssertEqual(ACIntentError(.timeout, name: config.name), .unavailable(config.name))
     }
 
     @MainActor
@@ -194,7 +273,7 @@ final class ACShortcutTests: XCTestCase {
         XCTAssertTrue(writes.session === debug)
         let beforePoll = writes.writeGeneration
         viewModel.adjustTemperature(by: 0.5)
-        let task = writes.scheduleTemperature(26.5)
+        let task = ACShortcutControl.temperature(26.5).schedule(on: writes)
         viewModel.stopPolling() // 不得取消后来收到的 Siri 调温。
         XCTAssertEqual(viewModel.displayedTemperature, 26.5)
         XCTAssertFalse(task.isCancelled)

@@ -95,14 +95,16 @@ public actor BroadlinkACSession {
         }
     }
 
-    public func setTemperature(_ celsius: Double) async throws -> ACState {
-        try await update { state in
+    /// 支持 readBack 的控制默认返回已应答的写入值；启用时返回设备实际读回值，
+    /// 由调用方核对目标字段。写入与读回之间不会插入其他会话操作。
+    public func setTemperature(_ celsius: Double, readBack: Bool = false) async throws -> ACState {
+        try await update(readBack: readBack) { state in
             state.temperature = celsius
         }
     }
 
-    public func setPower(_ on: Bool) async throws -> ACState {
-        try await update { state in
+    public func setPower(_ on: Bool, readBack: Bool = false) async throws -> ACState {
+        try await update(readBack: readBack) { state in
             if state.power != on {
                 state.offTimer.isEnabled = false
             }
@@ -118,15 +120,15 @@ public actor BroadlinkACSession {
         try await updateOffTimer(nil)
     }
 
-    public func setMode(_ mode: ACMode) async throws -> ACState {
-        try await update { state in
+    public func setMode(_ mode: ACMode, readBack: Bool = false) async throws -> ACState {
+        try await update(readBack: readBack) { state in
             state.mode = mode.rawValue
         }
     }
 
-    public func setFanSpeed(_ speed: FanSpeed) async throws -> ACState {
+    public func setFanSpeed(_ speed: FanSpeed, readBack: Bool = false) async throws -> ACState {
         // 参考 `set_fanspeed`：改风速时 turbo、mute 都清 0。
-        try await update { state in
+        try await update(readBack: readBack) { state in
             state.fanSpeed = speed.rawValue
             state.turbo = false
             state.mute = false
@@ -151,8 +153,8 @@ public actor BroadlinkACSession {
         }
     }
 
-    public func setSleep(_ on: Bool) async throws -> ACState {
-        try await update { state in
+    public func setSleep(_ on: Bool, readBack: Bool = false) async throws -> ACState {
+        try await update(readBack: readBack) { state in
             state.sleep = on
         }
     }
@@ -176,8 +178,8 @@ public actor BroadlinkACSession {
     }
 
     /// 参考 `set_turbo` 不论传入 ON 还是 OFF，都会把 mute 置 0、风速置 `NONE`。
-    public func setTurbo(_ on: Bool) async throws -> ACState {
-        try await update { state in
+    public func setTurbo(_ on: Bool, readBack: Bool = false) async throws -> ACState {
+        try await update(readBack: readBack) { state in
             state.turbo = on
             state.mute = false
             state.fanSpeed = FanSpeed.none.rawValue
@@ -185,19 +187,28 @@ public actor BroadlinkACSession {
     }
 
     /// 参考 `set_mute` 同样会清 turbo，并把风速置 `NONE`。
-    public func setMute(_ on: Bool) async throws -> ACState {
-        try await update { state in
+    public func setMute(_ on: Bool, readBack: Bool = false) async throws -> ACState {
+        try await update(readBack: readBack) { state in
             state.mute = on
             state.turbo = false
             state.fanSpeed = FanSpeed.none.rawValue
         }
     }
 
-    private func update(_ mutate: (inout ACState) -> Void) async throws -> ACState {
+    private func update(readBack: Bool = false, _ mutate: (inout ACState) -> Void) async throws -> ACState {
         try await exclusively {
-            try await self.readWithAuth {
-                try await self.apply(mutate)
+            let requested = try await self.readWithAuth {
+                var current = try await self.readState()
+                mutate(&current)
+                try await self.commit(&current)
+                return current
             }
+            guard readBack else {
+                self.state = requested
+                return requested
+            }
+            // 应答后的查询单独重试，确认失败不能重发控制，也不把请求值当作实测状态。
+            return try await self.readWithAuth { try await self.readState() }
         }
     }
 
@@ -268,14 +279,6 @@ public actor BroadlinkACSession {
         } else {
             operationWaiters.removeFirst().resume()
         }
-    }
-
-    private func apply(_ mutate: (inout ACState) -> Void) async throws -> ACState {
-        var current = try await readState()
-        mutate(&current)
-        try await commit(&current)
-        state = current
-        return current
     }
 
     private func readState() async throws -> ACState {
