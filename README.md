@@ -4,6 +4,21 @@
 
 典型设备类型是 `0x4E2A`。协议字节以 [docs/PROTOCOL.md](docs/PROTOCOL.md) 为准，产品行为以 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) 为准。
 
+## 界面预览
+
+| 设备列表 | 空调控制 | 延时关机 |
+| :---: | :---: | :---: |
+| ![查看多台空调的运行状态、室温和设定温度](docs/screenshots/devices.png) | ![调节客厅空调的温度、模式和风速](docs/screenshots/control.png) | ![用转盘设置 1 小时 30 分钟后关机](docs/screenshots/off-timer.png) |
+
+<details>
+<summary>查看 iPad 横屏下的深色模式</summary>
+
+![iPad 双栏控制面板，左侧调温和风速，右侧设置扫风和其他功能](docs/screenshots/ipad-dark.png)
+
+</details>
+
+截图来自 iPhone 和 iPad 模拟器，设备状态使用示例数据。
+
 ## 能做什么
 
 - 手动添加设备：名称、IP、MAC、UDP 端口（默认 80）。MAC 按设备标签上的顺序填写，不要反转。
