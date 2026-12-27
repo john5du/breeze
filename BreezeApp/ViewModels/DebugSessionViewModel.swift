@@ -13,9 +13,12 @@ struct DebugLogEntry: Identifiable, Sendable {
 @MainActor
 @Observable
 final class DebugSessionViewModel {
-    var host: String
-    var macString: String
-    var portText: String
+    var connection: ACConnectionInput {
+        didSet {
+            // Changing the form must not invalidate the shared device session.
+            if connection != oldValue { clearResult() }
+        }
+    }
 
     private(set) var isBusy = false
     private(set) var isAuthenticated = false
@@ -25,31 +28,22 @@ final class DebugSessionViewModel {
     private(set) var controlPlaintextHex: String = ""
     private(set) var logs: [DebugLogEntry] = []
 
-    private var session: BroadlinkACSession?
-    private var sessionSignature: String?
-
     init(prefill: ACDeviceConfig? = nil) {
-        self.host = prefill?.host ?? ""
-        self.macString = prefill?.macString ?? ""
-        self.portText = String(prefill?.port ?? Broadlink.defaultPort)
+        connection = ACConnectionInput(prefill: prefill)
     }
 
-    var canRun: Bool {
-        !isBusy
-            && !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (try? MACAddress.parse(macString)) != nil
-            && parsedPort != nil
-    }
+    var canRun: Bool { !isBusy && connection.isValid }
 
-    private var parsedPort: UInt16? {
-        guard let value = UInt16(portText.trimmingCharacters(in: .whitespacesAndNewlines)), value > 0 else {
-            return nil
-        }
-        return value
+    private func clearResult() {
+        isAuthenticated = false
+        lastState = nil
+        ambientTemperature = nil
+        stateBlockHex = ""
+        controlPlaintextHex = ""
     }
 
     func authenticate() {
-        runStep(name: "1. 认证 (0x65)") { session in
+        runStep(name: "认证 (0x65)") { session in
             try await session.authenticate()
             self.isAuthenticated = true
             self.appendLog(step: "认证成功", message: "已获取会话密钥与 deviceID", isError: false)
@@ -57,7 +51,7 @@ final class DebugSessionViewModel {
     }
 
     func readStateAndAmbient() {
-        runStep(name: "2. 读状态与室温 (0x6A)") { session in
+        runStep(name: "读状态与室温 (0x6A)") { session in
             let state = try await session.refreshState()
             let ambient = try await session.refreshAmbient()
 
@@ -79,7 +73,7 @@ final class DebugSessionViewModel {
     }
 
     func setPower(_ on: Bool) {
-        let label = on ? "3. 开机 (0x6A)" : "3. 关机 (0x6A)"
+        let label = on ? "开机 (0x6A)" : "关机 (0x6A)"
         runStep(name: label) { session in
             let updated = try await session.setPower(on)
             self.isAuthenticated = true
@@ -97,11 +91,7 @@ final class DebugSessionViewModel {
     func resetSession() {
         runStep(name: "重置会话", sendsRequest: false) { session in
             await session.invalidateAuthentication()
-            self.isAuthenticated = false
-            self.lastState = nil
-            self.ambientTemperature = nil
-            self.stateBlockHex = ""
-            self.controlPlaintextHex = ""
+            self.clearResult()
             self.appendLog(step: "重置会话", message: "已清除本地认证，下次操作将重新认证", isError: false)
         }
     }
@@ -127,7 +117,7 @@ final class DebugSessionViewModel {
 
         isBusy = true
         if sendsRequest {
-            appendLog(step: name, message: "发送请求至 \(host.trimmingCharacters(in: .whitespacesAndNewlines)):\(portText)", isError: false)
+            appendLog(step: name, message: "发送请求至 \(connection.trimmedHost):\(connection.portText)", isError: false)
         }
 
         Task { [weak self] in
@@ -146,25 +136,15 @@ final class DebugSessionViewModel {
     }
 
     private func resolveSession() throws -> BroadlinkACSession {
-        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedHost.isEmpty, let port = parsedPort else {
+        guard !connection.trimmedHost.isEmpty, let port = connection.port else {
             throw BreezeError.timeout
         }
-        let macData = try MACAddress.parse(macString)
-        let signature = "\(trimmedHost)|\(port)|\(macData.spacedHexString)"
-        if let existing = session, sessionSignature == signature {
-            return existing
-        }
-        let created = try ACSessionCenter.shared.session(
+        return try ACSessionCenter.shared.session(
             name: "Debug",
-            host: trimmedHost,
-            mac: macData,
+            host: connection.trimmedHost,
+            mac: MACAddress.parse(connection.macString),
             port: port
         )
-        session = created
-        sessionSignature = signature
-        isAuthenticated = false
-        return created
     }
 
     private func appendLog(step: String, message: String, isError: Bool) {

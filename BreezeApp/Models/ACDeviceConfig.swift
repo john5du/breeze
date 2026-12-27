@@ -50,3 +50,28 @@ struct ACDeviceConfig: Identifiable, Codable, Hashable, Sendable {
         return pairs.joined(separator: ":")
     }
 }
+
+/// Shared draft for the device editor and the protocol panel. Keep incomplete input editable.
+struct ACConnectionInput: Equatable {
+    var host: String
+    var macString: String
+    var portText: String
+
+    init(prefill: ACDeviceConfig? = nil) {
+        host = prefill?.host ?? ""
+        macString = prefill?.macString ?? ""
+        portText = String(prefill?.port ?? Broadlink.defaultPort)
+    }
+
+    var trimmedHost: String { host.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var isMACValid: Bool { (try? MACAddress.parse(macString)) != nil }
+
+    var port: UInt16? {
+        guard let value = UInt16(portText.trimmingCharacters(in: .whitespacesAndNewlines)), value > 0 else {
+            return nil
+        }
+        return value
+    }
+
+    var isValid: Bool { !trimmedHost.isEmpty && isMACValid && port != nil }
+}
